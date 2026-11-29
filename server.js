@@ -387,7 +387,7 @@ const serverFlows = {
 // ============================================================================
 
 // Helpers | Email and notifications
-let checkEmailInbox = serverFlows["email"].checkEmailInbox;
+const { startReceiptInboxPolling } = serverFlows["email"];
 
 // Helpers | Projects, utilities and daily updates
 let logDailyUpdate = serverFlows["projects"].logDailyUpdate;
@@ -592,11 +592,7 @@ const QB_ENVIRONMENT = process.env.QB_ENVIRONMENT || 'sandbox'; // or 'productio
 const ATTACHMENTS_DIR = path.join(uploadDir, 'email-receipts');
 if (!fs.existsSync(ATTACHMENTS_DIR)) fs.mkdirSync(ATTACHMENTS_DIR, { recursive: true });
 
-// Check every 60 minutes
-// New inbox ingestion is opt-in; the supplied live server did not run this job.
-if (process.env.ENABLE_EMAIL_RECEIPT_INGESTION === 'true') {
-  setInterval(checkEmailInbox, 1 * 60 * 1000);
-}
+
 
 
 // ============================================================================
@@ -674,7 +670,10 @@ const connectToDatabase = async () => {
   }
 };
 
-connectToDatabase();
+const databaseReady = connectToDatabase();
+if (process.env.ENABLE_EMAIL_RECEIPT_INGESTION === 'true' || (process.env.NODE_ENV !== 'production' && process.env.ENABLE_EMAIL_RECEIPT_INGESTION !== 'false')) {
+  void databaseReady.then(startReceiptInboxPolling);
+}
 
 // [FLOW: production] Upload diagnostics and health check.
 const productionRoutes = require('./server/production-routes')(serverContext);
@@ -1390,12 +1389,14 @@ const folderSchema = new mongoose.Schema({
 const expenseSchema = new mongoose.Schema({
   projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', required: false }, // can be missing for OCR
   item: {
+    allocation: { type: String, enum: ['material'] },
     itemId: { type: mongoose.Schema.Types.ObjectId, required: false }, // can be string "unknown" for OCR
     estimateId: { type: mongoose.Schema.Types.ObjectId, ref: 'Estimate', required: false },
     name: String,
     costCode: String
   },
   lineItems: [{
+    allocation: { type: String, enum: ['material'] },
     projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', required: false },
     itemId: { type: mongoose.Schema.Types.ObjectId, required: false },
     estimateId: { type: mongoose.Schema.Types.ObjectId, ref: 'Estimate', required: false },

@@ -179,11 +179,20 @@ serverContext.app.get('/api/estimates/:id', async (req, res) => {
 function get_api_estimates() {
 // Route to Get All Estimates for a Specific Project
 serverContext.app.get('/api/estimates', async (req, res) => {
-  const { projectId } = req.query;
+    const { projectId, view } = req.query;
+
+  if (view === 'expense-items' && (typeof projectId !== 'string'
+    || !serverContext.mongoose.Types.ObjectId.isValid(projectId))) {
+    return res.status(400).json({ success: false, message: 'A valid project ID is required for expense item lookup.' });
+  }
 
   try {
     let estimates;
-    if (projectId && serverContext.mongoose.Types.ObjectId.isValid(projectId)) {
+    if (view === 'expense-items') {
+      estimates = await serverContext.Estimate.find({ projectId })
+        .select('_id projectId title name lineItems.category lineItems.items._id lineItems.items.itemId lineItems.items.name lineItems.items.description lineItems.items.costCode')
+        .lean();
+    } else if (projectId && serverContext.mongoose.Types.ObjectId.isValid(projectId)) {
       // Return estimates for a specific project
       estimates = await serverContext.Estimate.find({ projectId }).populate('projectId', 'name address');
     } else {

@@ -2239,6 +2239,7 @@ input[type="text"]:focus, textarea:focus, input[type="number"]:focus {
       .topbar-compact .actions-group button,
       .topbar-compact #toggle-view-btn,
       .topbar-compact #show-gantt-view-btn,
+      .topbar-compact #show-material-view-btn,
       .topbar-compact .topbar-category-collapse-toggle,
       .selection-action-fab {
         width: 32px !important;
@@ -2252,6 +2253,7 @@ input[type="text"]:focus, textarea:focus, input[type="number"]:focus {
       .topbar-compact .actions-group button svg,
       .topbar-compact #toggle-view-btn svg,
       .topbar-compact #show-gantt-view-btn svg,
+      .topbar-compact #show-material-view-btn svg,
       .topbar-compact .topbar-category-collapse-toggle svg,
       .selection-action-fab svg {
         width: 15px;
@@ -2550,6 +2552,7 @@ input[type="text"]:focus, textarea:focus, input[type="number"]:focus {
       #button-action.topbar-compact .filters-container.topbar-inline .topbar-category-collapse-toggle,
       #button-action.topbar-compact .filters-container.topbar-inline #show-gantt-view-btn,
       #button-action.topbar-compact .filters-container.topbar-inline #toggle-view-btn,
+       #button-action.topbar-compact .filters-container.topbar-inline #show-material-view-btn,
       #button-action.topbar-compact .filters-container.topbar-inline .selection-action-fab {
         flex: 0 0 auto;
         scroll-snap-align: start;
@@ -2637,6 +2640,7 @@ input[type="text"]:focus, textarea:focus, input[type="number"]:focus {
       .topbar-compact .actions-group button,
       .topbar-compact #toggle-view-btn,
       .topbar-compact #show-gantt-view-btn,
+      .topbar-compact #show-material-view-btn,
       .topbar-compact .topbar-category-collapse-toggle,
       .selection-action-fab {
         width: 30px !important;
@@ -3150,6 +3154,49 @@ input[type="text"]:focus, textarea:focus, input[type="number"]:focus {
 .profit-row .breakdown-value {
   color: #1a7f37;
 }
+
+.estimate-material-view-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  margin-top: 11px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+}
+.estimate-material-view-button:hover { border-color: #cbd5e1; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.estimate-material-view-button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+.estimate-material-view-button[aria-pressed="true"] { background: #eff6ff; border-color: #93c5fd; }
+.estimate-material-view #selected-items-action-btn,
+.estimate-material-view #batch-actions-drawer,
+.estimate-material-view .filter-group-search,
+.estimate-material-view #clear-filters,
+.estimate-material-view .topbar-category-collapse-toggle { display: none !important; }
+#material-expenses-view {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 16px 0;
+}
+.material-expenses-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
+.material-expenses-heading h3 { margin: 0 0 6px; color: #0f172a; }
+.material-expenses-heading p { margin: 0; color: #64748b; font-size: 13px; }
+.material-expenses-heading strong { color: #2563eb; white-space: nowrap; }
+.material-expenses-scroll { overflow-x: auto; }
+#material-expenses-view table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 13px; }
+#material-expenses-view th,
+#material-expenses-view td { padding: 12px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
+#material-expenses-view th { background: #f8fafc; color: #475569; }
+#material-expenses-view .material-expense-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.material-expense-description { min-width: 200px; max-width: 420px; overflow-wrap: anywhere; }
+.material-expense-description p { margin: 0 0 6px; }
 
 .vendor-stats-modal[hidden] {
   display: none !important;
@@ -4857,6 +4904,7 @@ body.modal-open {
   <div id="line-items-cards">
     <!-- Line item cards will be dynamically added here -->
   </div>
+  <section id="material-expenses-view" aria-label="Assigned material expenses" style="display:none;"></section>
     
 <div id="estimate-summary">
   <h3>Summary</h3>

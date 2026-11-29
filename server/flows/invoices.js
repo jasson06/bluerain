@@ -48,10 +48,13 @@ function normalizeExpenseLineItems(lineItems = [], fallbackProjectId = '') {
     const amount = (0, serverContext.deriveExpenseLineItemAmount)(item);
     const name = String(item?.name || item?.description || 'Receipt item').trim();
     const description = String(item?.description || item?.name || '').trim();
+    const projectId = String(item?.projectId || fallbackProjectId || '').trim() || undefined;
+    const material = item?.allocation === 'material' && Boolean(projectId);
     return {
-      projectId: String(item?.projectId || fallbackProjectId || '').trim() || undefined,
-      itemId: (0, serverContext.normalizeOptionalObjectId)(item?.itemId || item?.lineItemId),
-      estimateId: (0, serverContext.normalizeOptionalObjectId)(item?.estimateId),
+      projectId,
+      allocation: material ? 'material' : undefined,
+      itemId: material ? undefined : (0, serverContext.normalizeOptionalObjectId)(item?.itemId || item?.lineItemId),
+      estimateId: material ? undefined : (0, serverContext.normalizeOptionalObjectId)(item?.estimateId),
       name,
       costCode: String(item?.costCode || '').trim(),
       description,

@@ -15,6 +15,117 @@ test('flow factories do not read models or configuration during initialization',
   for (const file of flowFiles) expect(typeof require(path.join(flowDir, file))(context)).toBe('object');
 });
 
+describe('project-scoped expense estimate lookup', () => {
+  function setup() {
+    let handler;
+    const lean = jest.fn();
+    const select = jest.fn(() => ({ lean }));
+    const find = jest.fn(() => ({ select }));
+    const context = {
+      app: { get(url, fn) { handler = fn; } },
+      mongoose: { Types: { ObjectId: { isValid: value => typeof value === 'string' && /^[a-f0-9]{24}$/i.test(value) } } },
+      Estimate: { find }
+    };
+    require('../server/flows/estimates')(context).get_api_estimates();
+    return { handler, find, select, lean };
+  }
+
+  test('queries only the selected project and returns nested matching fields without population', async () => {
+    const { handler, find, select, lean } = setup();
+    const projectId = '680ee4eaf3b3192a3eb639a2';
+    const estimates = [{
+      _id: '682fb7ab5104532320c78247', projectId, title: 'EXTERIOR OVERALL',
+      lineItems: [{ category: 'Exterior Overall', items: [{
+        _id: '682fb7ab5104532320c7824b', name: 'Full exterior paint',
+        description: 'Prep exterior including stone facade.', costCode: '06-045 Painting Exterior'
+      }] }]
+    }];
+    lean.mockResolvedValue(estimates);
+    const res = response();
+    await handler({ query: { projectId, view: 'expense-items' } }, res);
+    expect(find).toHaveBeenCalledWith({ projectId });
+    expect(select).toHaveBeenCalledWith(expect.stringContaining('lineItems.items.description'));
+    expect(select.mock.calls[0][0]).not.toMatch(/photos|assignedTo|materialCost|laborCost/);
+    expect(res.payload).toEqual({ success: true, estimates });
+  });
+
+    test('Material allocations persist through expense create/update without creating estimate or item ObjectIds', async () => {
+    const mongoose = new (require('mongoose').Mongoose)();
+    const source = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+    const vm = require('vm');
+    const sandbox = vm.createContext({ mongoose, module: { exports: null } });
+    vm.runInContext(source.slice(source.indexOf('const expenseSchema ='), source.indexOf('// Index receipt captures')) + '\nmodule.exports = expenseSchema;', sandbox);
+    const Model = mongoose.model('MaterialExpenseTest', sandbox.module.exports);
+    let stored;
+    const context = {
+      app: {},
+      normalizeOptionalObjectId: value => mongoose.isValidObjectId(value) ? value : undefined,
+      Expense: {
+        create: async data => {
+          const doc = new Model(data);
+          await doc.validate();
+          stored = doc.toObject();
+          return stored;
+        },
+        findByIdAndUpdate: async (_, data) => {
+          const doc = new Model({ ...stored, ...data });
+          await doc.validate();
+          stored = doc.toObject();
+          return stored;
+        }
+      }
+    };
+    Object.assign(context, require('../server/flows/invoices')(context));
+    const routes = {};
+    context.app.post = (url, handler) => { routes.post = handler; };
+    context.app.put = (url, handler) => { routes.put = handler; };
+    const flow = require('../server/flows/expenses')(context);
+    flow.post_api_expenses();
+    flow.put_api_expenses_id();
+    const projectId = '680ee4eaf3b3192a3eb639a2';
+    const body = {
+      projectId, vendor: 'Test vendor', date: '2026-11-26', amount: 5.98,
+      item: { allocation: 'material', name: 'Material', itemId: 'material' },
+      lineItems: [{ projectId, allocation: 'material', itemId: 'material', name: 'Material', description: 'Water', amount: 5.98 }]
+    };
+    const created = response();
+    await routes.post({ body }, created);
+    expect(created.code).toBe(201);
+    expect(stored.lineItems[0].allocation).toBe('material');
+    expect(stored.lineItems[0].itemId).toBeUndefined();
+    expect(stored.lineItems[0].estimateId).toBeUndefined();
+    expect(stored.item.allocation).toBe('material');
+    expect(stored.item.itemId).toBeUndefined();
+    const updated = response();
+    await routes.put({ params: { id: String(stored._id) }, body: { ...body, lineItems: [{ ...body.lineItems[0], amount: 8 }] } }, updated);
+    expect(updated.code).toBe(200);
+    expect(stored.lineItems[0].allocation).toBe('material');
+    expect(stored.lineItems[0].amount).toBe(8);
+    const reassigned = response();
+    const item = { itemId: '682fb7ab5104532320c7824b', estimateId: '682fb7ab5104532320c78247', name: 'Painting' };
+    await routes.put({ params: { id: String(stored._id) }, body: { item, lineItems: [{ projectId, ...item, amount: 8 }] } }, reassigned);
+    expect(reassigned.code).toBe(200);
+    expect(stored.item.allocation).toBeUndefined();
+    expect(stored.lineItems[0].allocation).toBeUndefined();
+    expect(String(stored.lineItems[0].itemId)).toBe(item.itemId);
+    const updatedLinesOnly = response();
+    await routes.put({ params: { id: String(stored._id) }, body: { lineItems: body.lineItems } }, updatedLinesOnly);
+    expect(updatedLinesOnly.code).toBe(200);
+    expect(stored.item.allocation).toBe('material');
+    expect(stored.item.itemId).toBeUndefined();
+    expect(context.normalizeExpenseLineItems([{ allocation: 'material', name: 'Water', amount: 5 }])[0].allocation).toBeUndefined();
+  });
+
+  test.each([undefined, '', 'not-a-project', ['680ee4eaf3b3192a3eb639a2']])('rejects invalid project IDs instead of returning every estimate: %s', async projectId => {
+    const { handler, find } = setup();
+    const res = response();
+    await handler({ query: { projectId, view: 'expense-items' } }, res);
+    expect(res.code).toBe(400);
+    expect(res.payload.success).toBe(false);
+    expect(find).not.toHaveBeenCalled();
+  });
+});
+
 test('all route paths, methods, middleware counts, and registration order match the original server', () => {
   const actual = [];
   const app = Object.fromEntries(['get', 'post', 'put', 'patch', 'delete'].map(method => [method, (url, ...handlers) => {

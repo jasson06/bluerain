@@ -100,16 +100,18 @@ serverContext.app.post("/api/expenses", async (req, res) => {
     if (receiptPath) expenseData.receiptPath = receiptPath;
     if (cleanSource) expenseData.source = cleanSource;
     if (assignedProjectId) expenseData.projectId = assignedProjectId;
-    if (item && (item.itemId || item.estimateId || item.name || item.costCode)) {
+    if (item && (item.allocation || item.itemId || item.estimateId || item.name || item.costCode)) {
       expenseData.item = {
+        allocation: assignedProjectId && item.allocation === 'material' ? 'material' : undefined,
         name: item.name || description || "Receipt item",
         costCode: item.costCode || ""
       };
-      if (item.itemId) expenseData.item.itemId = item.itemId;
-      if (item.estimateId) expenseData.item.estimateId = item.estimateId;
+      if (!expenseData.item.allocation && item.itemId) expenseData.item.itemId = item.itemId;
+      if (!expenseData.item.allocation && item.estimateId) expenseData.item.estimateId = item.estimateId;
     } else if (cleanLineItems.length) {
       const firstLineItem = cleanLineItems[0];
       expenseData.item = {
+        allocation: firstLineItem.allocation,
         name: firstLineItem.name || firstLineItem.description || "Receipt items",
         costCode: firstLineItem.costCode || ""
       };
@@ -258,13 +260,23 @@ serverContext.app.put("/api/expenses/:id", async (req, res) => {
     if (receiptHash !== undefined) updateObj.receiptHash = receiptHash || "";
     if (status) updateObj.status = status;
 
-    if (item && (item.itemId || item.estimateId || item.name || item.costCode)) {
+    if (item && (item.allocation || item.itemId || item.estimateId || item.name || item.costCode)) {
       updateObj.item = {
+        allocation: assignedProjectId && item.allocation === 'material' ? 'material' : undefined,
         name: item.name || description || "Receipt item",
         costCode: item.costCode || ""
       };
-      if (item.itemId) updateObj.item.itemId = item.itemId;
-      if (item.estimateId) updateObj.item.estimateId = item.estimateId;
+      if (!updateObj.item.allocation && item.itemId) updateObj.item.itemId = item.itemId;
+      if (!updateObj.item.allocation && item.estimateId) updateObj.item.estimateId = item.estimateId;
+    } else if (lineItems !== undefined) {
+      const firstLineItem = cleanLineItems[0];
+      updateObj.item = {
+        allocation: firstLineItem?.allocation,
+        itemId: firstLineItem?.itemId,
+        estimateId: firstLineItem?.estimateId,
+        name: firstLineItem?.name || 'Receipt items',
+        costCode: firstLineItem?.costCode || ''
+      };
     }
 
     if (Object.keys(updateObj).length === 0) {

@@ -1621,7 +1621,17 @@ async function deletePhoto(itemId, photoUrl, type) {
 
 // Expose function globally (if used in inline HTML events)
 window.deletePhoto = deletePhoto;
-window.expenses = await fetch('/api/expenses?projectId=' + projectId).then(r => r.json()).then(d => d.expenses || []);
+window.expenses = null;
+try {
+  const response = await fetch('/api/expenses?projectId=' + projectId);
+  if (!response.ok) throw new Error('Failed to fetch project expenses.');
+  const data = await response.json();
+  if (!Array.isArray(data.expenses)) throw new Error('Invalid project expenses response.');
+  window.expenses = data.expenses;
+} catch (error) {
+  console.error('Error loading project expenses:', error);
+  showToast('Unable to load expense costs. Refresh to try again.', { variant: 'error' });
+}
 window.invoices = await fetch('/api/invoices?projectId=' + projectId).then(r => r.json()).then(d => d.invoices || []);
 
   // Load Project Details
@@ -1908,9 +1918,7 @@ function getVendorFromCard(card) {
   return assignedToId;
 }
 
-function formatEstimateCurrency(value) {
-  return `$${(Number(value) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
+
 
 function escapeVendorModalHtml(value) {
   return String(value ?? '')
@@ -4005,14 +4013,20 @@ if (!window.__staticAutoSaveBound) {
   return card;
 }
 
-
+function getProjectMaterialAllocationTotal(expenses, selectedProjectId) {
+  return getProjectAssignedExpenseRows(expenses, selectedProjectId)
+    .filter(row => row.allocation === 'material'
+      && ['submitted', 'pending_review', 'approved'].includes(String(row.expense.status || '').toLowerCase()))
+    .reduce((total, row) => total + row.amount, 0);
+}
 
   // Update Summary Function
 function updateSummary() {
   const lineItems = document.querySelectorAll(".line-item-card");
   let subtotal = 0;
   let totalLabor = 0;
-  let totalMaterial = 0;
+  const expensesLoaded = Array.isArray(window.expenses);
+  let totalMaterial = expensesLoaded ? getProjectMaterialAllocationTotal(window.expenses, projectId) : 0;
 
   lineItems.forEach((card) => {
     // Calculation mode support
@@ -4039,8 +4053,8 @@ function updateSummary() {
   const formattedSubtotal = formatEstimateCurrency(subtotal);
   const formattedTotal = formatEstimateCurrency(total);
   const formattedLabor = formatEstimateCurrency(totalLabor);
-  const formattedMaterial = formatEstimateCurrency(totalMaterial);
-  const formattedProfit = formatEstimateCurrency(projectedProfit);
+  const formattedMaterial = expensesLoaded ? formatEstimateCurrency(totalMaterial) : 'Unavailable';
+  const formattedProfit = expensesLoaded ? formatEstimateCurrency(projectedProfit) : 'Unavailable';
 
   document.getElementById("subtotal").textContent = formattedSubtotal;
   document.getElementById("total").textContent = formattedTotal;
@@ -4183,7 +4197,7 @@ function updateSelectedLaborCost() {
   const selectionSummaryText = listViewFooter?.querySelector('[data-role="selection-summary-text"]');
   const listViewActive = !!listViewFooter && listViewFooter.style.display !== 'none';
   const ganttViewActive = typeof isGanttViewActive === 'function' && isGanttViewActive();
-  const cardViewActive = !listViewActive && !ganttViewActive;
+   const cardViewActive = !listViewActive && !ganttViewActive && !isMaterialViewActive();
   let floatingLaborCost = document.getElementById("floating-labor-cost");
 
   if (!floatingLaborCost) {
@@ -5349,6 +5363,7 @@ function getVisibleListViewLineItemTargets() {
 }
 
 function getVisibleLineItemTargetsForCurrentView() {
+  if (isMaterialViewActive()) return [];
   if (isGanttViewActive()) {
     return Array.from(document.querySelectorAll('.gantt-row-summary[data-card-id]')).filter((button) => button.offsetParent !== null);
   }
@@ -5865,6 +5880,12 @@ function createFilterUI() {
               </svg>
             </span>
             <span id="toggle-view-label" class="tvi-label sr-only">Toggle View</span>
+            </button>
+          <button id="show-material-view-btn" class="estimate-material-view-button" type="button" title="Material expenses" aria-label="Material" aria-controls="material-expenses-view" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true">
+              <path d="M12 3 3 8v9l9 5 9-5V8L12 3Z"></path>
+              <path d="m3 8 9 5 9-5M12 13v9M7.5 5.5l9 5"></path>
+            </svg>
           </button>
       </div>
     </div>
@@ -6544,7 +6565,9 @@ function createFilterUI() {
   wireToggleViewButton();
   // Restore last view mode (lazy-init list view only if needed)
   const mode = (localStorage.getItem('estimateViewMode') || 'card');
-  if (mode === 'gantt') {
+    if (mode === 'material') {
+    showMaterialView();
+  } else if (mode === 'gantt') {
     showGanttView();
   } else if (mode === 'list') {
     showListView();
@@ -8284,9 +8307,38 @@ function signaturesEqual(a, b) {
          a.costCode === b.costCode;
 }
 
+function formatEstimateCurrency(value) {
+  return `$${(Number(value) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function getProjectAssignedExpenseRows(expenses, selectedProjectId) {
+  const normalizeId = value => String(value?._id || value?.id || value || '');
+  return expenses.flatMap(expense => {
+    const rows = Array.isArray(expense.lineItems) && expense.lineItems.length
+      ? expense.lineItems
+      : [{ ...expense.item, projectId: expense.projectId, amount: expense.amount, description: expense.description }];
+    return rows
+      .filter(row => row.projectId && normalizeId(row.projectId) === normalizeId(selectedProjectId))
+      .map(row => ({ ...row, amount: Number(row.amount) || 0, expense }));
+  });
+}
+
 function wireToggleViewButton() {
   const btn = document.getElementById('toggle-view-btn');
   const ganttBtn = document.getElementById('show-gantt-view-btn');
+  const materialBtn = document.getElementById('show-material-view-btn');
+  if (materialBtn && materialBtn.dataset.viewBound !== 'true') {
+    materialBtn.dataset.viewBound = 'true';
+    materialBtn.addEventListener('click', () => {
+      if (isMaterialViewActive()) {
+        showCardView();
+        localStorage.setItem('estimateViewMode', 'card');
+      } else {
+        showMaterialView();
+        localStorage.setItem('estimateViewMode', 'material');
+      }
+    });
+  }
   if (btn && btn.dataset.viewBound !== 'true') {
     btn.dataset.viewBound = 'true';
     btn.addEventListener('click', () => {
@@ -8327,7 +8379,13 @@ function isGanttViewActive() {
   return !!ganttContainer && ganttContainer.style.display !== 'none';
 }
 
+function isMaterialViewActive() {
+  const container = document.getElementById('material-expenses-view');
+  return !!container && container.style.display !== 'none';
+}
+
 function getCurrentEstimateViewMode() {
+  if (isMaterialViewActive()) return 'material';
   if (isGanttViewActive()) return 'gantt';
   if (isListViewActive()) return 'list';
   return 'card';
@@ -8336,10 +8394,13 @@ function getCurrentEstimateViewMode() {
 function syncEstimateViewButtons(mode = getCurrentEstimateViewMode()) {
   const btn = document.getElementById('toggle-view-btn');
   const ganttBtn = document.getElementById('show-gantt-view-btn');
+const materialBtn = document.getElementById('show-material-view-btn');
   const icon = document.getElementById('toggle-view-icon');
   const label = document.getElementById('toggle-view-label');
   const listActive = mode === 'list';
   const ganttActive = mode === 'gantt';
+    document.body.classList.toggle('estimate-material-view', mode === 'material');
+  if (materialBtn) materialBtn.setAttribute('aria-pressed', mode === 'material' ? 'true' : 'false');
 
   if (btn) {
     btn.setAttribute('aria-pressed', listActive ? 'true' : 'false');
@@ -8375,6 +8436,8 @@ function shouldUseFilteredTotalsForMobileFooter() {
 }
 
 function showCardView() {
+  const materialContainer = document.getElementById('material-expenses-view');
+  if (materialContainer) materialContainer.style.display = 'none';
   const cards = document.getElementById('line-items-cards');
   const tableContainer = document.getElementById('line-items-table-container');
   const header = document.getElementById('list-view-header');
@@ -8414,6 +8477,8 @@ function showCardView() {
 }
 
 function showListView() {
+  const materialContainer = document.getElementById('material-expenses-view');
+  if (materialContainer) materialContainer.style.display = 'none';
   ensureListViewContainer();
   try { syncMobileJumpToggleState(); } catch (_) {}
   buildListViewFromCards();
@@ -8444,6 +8509,54 @@ function showListView() {
   syncEstimateViewButtons('list');
   try { updateSelectedLaborCost(); } catch (_) {}
   try { syncMobileJumpToggleState(); } catch (_) {}
+}
+
+function renderMaterialExpenseView() {
+  const container = document.getElementById('material-expenses-view');
+  if (!container) return;
+  if (!Array.isArray(window.expenses)) {
+    container.innerHTML = '<p role="status">Expense costs are unavailable. Refresh to try again.</p>';
+    return;
+  }
+  const selectedProjectId = new URLSearchParams(window.location.search).get('projectId');
+  const rows = getProjectAssignedExpenseRows(window.expenses, selectedProjectId);
+  const total = rows.reduce((sum, row) => sum + row.amount, 0);
+  container.innerHTML = `
+    <div class="material-expenses-heading">
+      <div><h3>Assigned expenses</h3><p>All expense allocations for this job, across estimates and statuses.</p></div>
+      <strong>${escapeFilterHtml(formatEstimateCurrency(total))}</strong>
+    </div>
+    ${rows.length ? `<div class="material-expenses-scroll"><table>
+      <thead><tr><th>Date</th><th>Vendor</th><th>Description</th><th>Allocation</th><th>Status</th><th class="material-expense-amount">Amount</th></tr></thead>
+      <tbody>${rows.map(row => {
+        const expense = row.expense;
+        const allocation = row.allocation === 'material' ? 'Material' : (row.itemId || row.lineItemId)
+          ? row.name || 'Estimate item' : 'Job only';
+        return `<tr>
+          <td>${escapeFilterHtml(String(expense.date || expense.createdAt || '').split('T')[0])}</td>
+          <td>${escapeFilterHtml(expense.vendor?.name || expense.vendor || '')}</td>
+          <td class="material-expense-description">${DescriptionEditor.render(row.description || row.name || expense.description || '')}</td>
+          <td>${escapeFilterHtml(allocation)}</td>
+          <td>${escapeFilterHtml(String(expense.status || '').replace(/[_-]/g, ' '))}</td>
+          <td class="material-expense-amount">${escapeFilterHtml(formatEstimateCurrency(row.amount))}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>` : '<p role="status">No expenses assigned to this job yet.</p>'}
+  `;
+}
+
+function showMaterialView() {
+  renderMaterialExpenseView();
+  ['line-items-cards', 'line-items-table-container', 'list-view-header', 'list-view-footer', 'gantt-view-container'].forEach(id => {
+    const element = document.getElementById(id);
+    if (element) element.style.display = 'none';
+  });
+  document.getElementById('material-expenses-view').style.display = '';
+  toggleSummaryVisibility(true);
+  syncEstimateViewButtons('material');
+  window.updateSelectedLaborCost?.();
+  scheduleStickyListCategoryHeader();
+  syncMobileJumpToggleState();
 }
 
 function parseGanttDateValue(value) {
@@ -9674,6 +9787,8 @@ function buildGanttViewFromCards() {
 }
 
 function showGanttView() {
+  const materialContainer = document.getElementById('material-expenses-view');
+  if (materialContainer) materialContainer.style.display = 'none';
   ensureGanttViewContainer();
   buildGanttViewFromCards();
   const cards = document.getElementById('line-items-cards');
