@@ -225,7 +225,7 @@ serverContext.app.post('/api/contact', async (req, res) => {
 }
 
 return {
-  checkEmailInbox,
+  ...receiptInbox,
   sendExistingUserEmail,
   sendNewUserInviteEmail,
   getTaskAssignmentEmailHtml,
