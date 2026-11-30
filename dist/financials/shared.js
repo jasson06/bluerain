@@ -151,13 +151,15 @@ function refreshFinancialSections(options = {}) {
   if (window._pfCache && window._pfCache.store) {
     window._pfCache.store = {};
   }
+  let billsRefresh;
   if (typeof window.rerenderBillsCurrentTab === 'function') {
-    window.rerenderBillsCurrentTab();
+    billsRefresh = window.rerenderBillsCurrentTab();
   }
   const expensesTab = options.expensesTab || document.querySelector('.expenses-tab.active')?.dataset.tab;
   if (expensesTab) {
     showExpensesTab(expensesTab);
   }
+  return billsRefresh;
 }
 /* Financials source segment 2. */
 
@@ -538,7 +540,9 @@ function showInlineDetail(slotId, panelId, options = {}) {
   const config = getInlineDetailConfig(slotId);
   if ((options.type || config.type) === 'bill') {
     document.querySelectorAll('.bills-tabs-bar.flow-tabs').forEach(el => {
-      el.dataset.prevDisplay = el.style.display || '';
+      if (!Object.prototype.hasOwnProperty.call(el.dataset, 'prevDisplay')) {
+        el.dataset.prevDisplay = el.style.display || '';
+      }
       el.style.setProperty('display', 'none', 'important');
     });
   }

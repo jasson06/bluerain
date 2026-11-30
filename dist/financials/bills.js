@@ -92,7 +92,7 @@ async function openInvoiceModal(invoiceId, options = {}) {
             </div>
           </td>
           <td style="min-width:220px;">
-            <div style="position:relative;">
+            <div class="invoice-lineitem-search-wrapper" style="position:relative;">
               <input type="text" class="lineitem-picker-input" placeholder="Select line item" autocomplete="off" />
               <div class="lineitem-suggest-box invoice-suggest-box" style="position:fixed;top:0;left:0;width:220px;z-index:10050;display:none;max-height:240px;overflow-y:auto;"></div>
             </div>
@@ -243,7 +243,9 @@ async function openInvoiceModal(invoiceId, options = {}) {
       const costCodeInput = row.querySelector('.lineitem-costcode');
       if (lineItemInput) {
         lineItemInput.value = item ? `${item.estimateName || 'Estimate'} / ${item.name} (${item.costCode || 'No Code'})` : '';
+        lineItemInput.placeholder = 'Select line item';
       }
+      if (item) row.__invoiceSuggestedMatches = [];
       if (costCodeInput) costCodeInput.value = item?.costCode || '';
     }
 
@@ -399,51 +401,69 @@ async function openInvoiceModal(invoiceId, options = {}) {
       }
     }
 
+    function findInvoiceDescriptionMatches(description, items) {
+      const normalize = value => DescriptionEditor.plain(value || '').replace(/\s+/g, ' ').trim();
+      const invoiceDescription = normalize(description);
+      if (!invoiceDescription) return [];
+      return items.filter(item => item.itemId && item.estimateId
+        && normalize(item.description) === invoiceDescription);
+    }
+
+    function updateInvoiceDescriptionSuggestions(row, { selectUnique = false } = {}) {
+      const input = row.querySelector('.lineitem-picker-input');
+      const description = row.querySelector('.lineitem-desc')?.value || '';
+      const matches = findInvoiceDescriptionMatches(description, row.__invoiceLineItemOptions || []);
+      row.__invoiceShowAllItems = false;
+      if (selectUnique && matches.length === 1) {
+        setInvoiceLineItemSelection(row, matches[0]);
+      } else if (input) {
+        input.value = '';
+        input.placeholder = matches.length ? `${matches.length} related ${matches.length === 1 ? 'match' : 'matches'} - choose one` : 'Select line item';
+      }
+      row.__invoiceSuggestedMatches = matches;
+    }
+
     function renderInvoiceLineItemOptions(row, presetItemId = '', searchQuery = '') {
       const suggestionBox = row.querySelector('.lineitem-suggest-box');
       const allItems = Array.isArray(row.__invoiceLineItemOptions) ? row.__invoiceLineItemOptions : [];
-      const normalizedQuery = String(searchQuery || '').trim().toLowerCase();
-      const filteredItems = normalizedQuery
-        ? allItems.filter(item => [item.name, item.costCode, item.estimateName].some(value => String(value || '').toLowerCase().includes(normalizedQuery)))
-        : allItems;
       if (!suggestionBox) return;
       suggestionBox.innerHTML = '';
-      if (!filteredItems.length) {
-        suggestionBox.innerHTML = '<div style="padding:10px 12px;color:#64748b;font-size:13px;">No matching line items</div>';
-        return;
+      const matches = row.__invoiceSuggestedMatches || [];
+      if (matches.length) {
+        const toolbar = document.createElement('div');
+        toolbar.className = 'expense-picker-toolbar';
+        const filter = document.createElement('button');
+        filter.type = 'button';
+        filter.className = 'expense-picker-filter';
+        const updateFilter = () => {
+          filter.textContent = row.__invoiceShowAllItems ? 'Show related matches' : 'Related matches only \u00d7';
+          filter.setAttribute('aria-pressed', String(!row.__invoiceShowAllItems));
+          filter.setAttribute('aria-label', row.__invoiceShowAllItems ? 'Show related matches only' : 'Remove related matches filter');
+        };
+        filter.onclick = () => {
+          row.__invoiceShowAllItems = !row.__invoiceShowAllItems;
+          updateFilter();
+          renderGroups();
+        };
+        updateFilter();
+        toolbar.appendChild(filter);
+        suggestionBox.appendChild(toolbar);
       }
-      const groups = new Map();
-      filteredItems.forEach(item => {
-        const key = item.estimateId || '__ungrouped__';
-        if (!groups.has(key)) groups.set(key, { estimateName: item.estimateName || 'Other items', items: [] });
-        groups.get(key).items.push(item);
-      });
-      groups.forEach(group => {
-        const header = document.createElement('div');
-        header.className = 'invoice-suggest-group-label';
-        header.textContent = group.estimateName;
-        suggestionBox.appendChild(header);
-        group.items.forEach(item => {
-          const option = document.createElement('button');
-          option.type = 'button';
-          option.className = 'vendor-suggest-item';
-          const description = escapeInlineHtml(item.description || '');
-          option.innerHTML = `<div class="invoice-suggest-title">${escapeInlineHtml(item.name || 'Line item')}</div><div class="invoice-suggest-meta">${escapeInlineHtml(item.costCode || 'No Code')}</div>${description ? `<div class="invoice-suggest-description">${description}</div>` : ''}`;
-          option.onclick = function() {
-            setInvoiceLineItemSelection(row, item);
-            hideInvoiceLineItemSuggestionBox(row);
-            recalcInvoiceTotal();
-          };
-          suggestionBox.appendChild(option);
-        });
-      });
-      if (presetItemId) {
-        const presetItem = allItems.find(item => String(item.itemId) === String(presetItemId));
-        if (presetItem) setInvoiceLineItemSelection(row, presetItem);
+      const results = document.createElement('div');
+      suggestionBox.appendChild(results);
+      function renderGroups() {
+        const available = matches.length && !row.__invoiceShowAllItems ? matches : allItems;
+        const filteredItems = filterExpenseEstimateItems(available, presetItemId ? '' : searchQuery);
+        renderExpenseEstimateGroups(results, filteredItems, item => {
+          setInvoiceLineItemSelection(row, item);
+          hideInvoiceLineItemSuggestionBox(row);
+          recalcInvoiceTotal();
+        }, matches);
       }
+      renderGroups();
     }
 
-    async function populateInvoiceLineItemOptions(row, presetItemId = '') {
+    async function populateInvoiceLineItemOptions(row, presetItemId = '', alternateItemId = '') {
       const projectSelect = row.querySelector('.lineitem-project-select');
       const lineItemInput = row.querySelector('.lineitem-picker-input');
       const suggestionBox = row.querySelector('.lineitem-suggest-box');
@@ -451,6 +471,8 @@ async function openInvoiceModal(invoiceId, options = {}) {
       const selectedProjectId = projectSelect?.value || '';
       row.__invoiceLineItemOptions = [];
       row.__selectedInvoiceLineItem = null;
+      row.__invoiceSuggestedMatches = [];
+      row.__invoiceShowAllItems = false;
       ensureInvoiceLineItemOverlayHandlers();
       if (lineItemInput && !lineItemInput.dataset.bound) {
         lineItemInput.dataset.bound = 'true';
@@ -466,39 +488,46 @@ async function openInvoiceModal(invoiceId, options = {}) {
           renderInvoiceLineItemOptions(row, '', lineItemInput.value);
           showInvoiceLineItemSuggestionBox(row);
         });
-        lineItemInput.addEventListener('blur', () => {
-          setTimeout(() => {
-            hideInvoiceLineItemSuggestionBox(row);
-          }, 150);
+        row.querySelector('.invoice-lineitem-search-wrapper').addEventListener('focusout', event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) hideInvoiceLineItemSuggestionBox(row);
         });
       }
       if (!selectedProjectId) {
-        if (lineItemInput) lineItemInput.value = '';
+        if (lineItemInput) {
+          lineItemInput.value = '';
+          lineItemInput.placeholder = 'Select line item';
+        }
         hideInvoiceLineItemSuggestionBox(row);
         if (costCodeInput) costCodeInput.value = '';
         return;
       }
-      const estimatesRes = await fetch(`/api/estimates?projectId=${selectedProjectId}`);
+      const estimatesRes = await fetch(`/api/estimates?projectId=${encodeURIComponent(selectedProjectId)}&view=expense-items`);
+      if (!estimatesRes.ok) throw new Error(`Bill estimate item lookup failed (${estimatesRes.status})`);
       const estimatesData = await estimatesRes.json();
-      const estimates = estimatesData.estimates || [];
+      if (projectSelect.value !== selectedProjectId) return;
+      if (!Array.isArray(estimatesData.estimates)) throw new Error('Bill estimate item lookup did not return a list');
+      const estimates = estimatesData.estimates;
       const items = estimates.flatMap(estimate =>
         (estimate.lineItems || []).flatMap(category =>
           (category.items || []).map(item => ({
             estimateId: estimate._id,
             estimateName: estimate.name || estimate.title || estimate._id || 'Estimate',
-            itemId: item._id,
+            itemId: item._id || item.itemId || item.lineItemId || item.id,
             name: item.name,
             description: item.description || '',
+            category: category.category || '',
             costCode: item.costCode || '',
             laborCost: Number(item.laborCost) || 0
           }))
         )
       );
       row.__invoiceLineItemOptions = items;
-      renderInvoiceLineItemOptions(row, presetItemId, lineItemInput?.value || '');
-      if (!presetItemId && lineItemInput) {
-        lineItemInput.value = '';
-      }
+      const presetItem = [presetItemId, alternateItemId].filter(Boolean)
+        .map(id => items.find(item => String(item.itemId) === String(id)))
+        .find(Boolean);
+      if (presetItem) setInvoiceLineItemSelection(row, presetItem);
+      else updateInvoiceDescriptionSuggestions(row, { selectUnique: true });
+      renderInvoiceLineItemOptions(row, row.__selectedInvoiceLineItem?.itemId || '', '');
     }
 
     function buildUpdatedInvoiceLineItems({ pruneEmpty = false } = {}) {
@@ -582,6 +611,7 @@ async function openInvoiceModal(invoiceId, options = {}) {
             itemId: item._id,
             name: item.name,
             description: item.description || '',
+            category: category.category || '',
             costCode: item.costCode || '',
             laborCost: Number(item.laborCost) || 0
           }))
@@ -631,40 +661,13 @@ async function openInvoiceModal(invoiceId, options = {}) {
     function renderInvoiceBulkLineItemOptions(searchQuery = '') {
       const suggestionBox = document.getElementById('invoice-bulk-lineitem-suggest-box');
       const allItems = Array.isArray(reviewForm.__bulkInvoiceLineItemOptions) ? reviewForm.__bulkInvoiceLineItemOptions : [];
-      const normalizedQuery = String(searchQuery || '').trim().toLowerCase();
-      const filteredItems = normalizedQuery
-        ? allItems.filter(item => [item.name, item.costCode, item.estimateName].some(value => String(value || '').toLowerCase().includes(normalizedQuery)))
-        : allItems;
       if (!suggestionBox) return;
-      suggestionBox.innerHTML = '';
-      if (!filteredItems.length) {
-        suggestionBox.innerHTML = '<div style="padding:10px 12px;color:#64748b;font-size:13px;">No matching line items</div>';
-        return;
-      }
-      const groups = new Map();
-      filteredItems.forEach(item => {
-        const key = item.estimateId || '__ungrouped__';
-        if (!groups.has(key)) groups.set(key, { estimateName: item.estimateName || 'Other items', items: [] });
-        groups.get(key).items.push(item);
-      });
-      groups.forEach(group => {
-        const header = document.createElement('div');
-        header.className = 'invoice-suggest-group-label';
-        header.textContent = group.estimateName;
-        suggestionBox.appendChild(header);
-        group.items.forEach(item => {
-          const option = document.createElement('button');
-          option.type = 'button';
-          option.className = 'vendor-suggest-item';
-          const description = escapeInlineHtml(item.description || '');
-          option.innerHTML = `<div class="invoice-suggest-title">${escapeInlineHtml(item.name || 'Line item')}</div><div class="invoice-suggest-meta">${escapeInlineHtml(item.costCode || 'No Code')}</div>${description ? `<div class="invoice-suggest-description">${description}</div>` : ''}`;
-          option.onclick = function() {
-            document.getElementById('invoice-bulk-lineitem-id').value = item.itemId || '';
-            document.getElementById('invoice-bulk-lineitem-input').value = `${item.estimateName || 'Estimate'} / ${item.name} (${item.costCode || 'No Code'})`;
-            hideInvoiceBulkLineItemSuggestionBox();
-          };
-          suggestionBox.appendChild(option);
-        });
+      const selectedItemId = document.getElementById('invoice-bulk-lineitem-id')?.value || '';
+      const filteredItems = filterExpenseEstimateItems(allItems, selectedItemId ? '' : searchQuery);
+      renderExpenseEstimateGroups(suggestionBox, filteredItems, item => {
+        document.getElementById('invoice-bulk-lineitem-id').value = item.itemId || '';
+        document.getElementById('invoice-bulk-lineitem-input').value = `${item.estimateName || 'Estimate'} / ${item.name} (${item.costCode || 'No Code'})`;
+        hideInvoiceBulkLineItemSuggestionBox();
       });
     }
 
@@ -793,13 +796,22 @@ async function openInvoiceModal(invoiceId, options = {}) {
       if (!row) return;
       row.__sourceLineItem = sourceLineItem;
       populateInvoiceProjectOptions(row, sourceLineItem.projectId || invoice.projectId || '');
-      await populateInvoiceLineItemOptions(row, sourceLineItem.itemId || sourceLineItem.lineItemId || '');
+      await populateInvoiceLineItemOptions(row, sourceLineItem.itemId || '', sourceLineItem.lineItemId || '');
       recalcInvoiceTotal();
       row.querySelector('.lineitem-project-select')?.addEventListener('change', async () => {
         const pickerInput = row.querySelector('.lineitem-picker-input');
         if (pickerInput) pickerInput.value = '';
-        await populateInvoiceLineItemOptions(row, '');
-        recalcInvoiceTotal();
+        if (row.__selectedInvoiceLineItem) {
+          const costCodeInput = row.querySelector('.lineitem-costcode');
+          if (costCodeInput) costCodeInput.value = '';
+        }
+        try {
+          await populateInvoiceLineItemOptions(row, '');
+          recalcInvoiceTotal();
+        } catch (error) {
+          console.error('Could not load estimate items for bill:', error);
+          showToast('Could not load the project estimate items. Please select the project again.');
+        }
       });
       row.querySelector('.lineitem-qty')?.addEventListener('input', recalcInvoiceTotal);
       row.querySelector('.remove-invoice-lineitem-btn')?.addEventListener('click', () => {
@@ -810,6 +822,11 @@ async function openInvoiceModal(invoiceId, options = {}) {
       row.querySelector('.invoice-lineitem-select-checkbox')?.addEventListener('change', updateInvoiceLineItemBulkBar);
       row.querySelectorAll('.lineitem-desc,.lineitem-qty,.lineitem-unit').forEach(input => {
         input.addEventListener('input', recalcInvoiceTotal);
+      });
+      row.querySelector('.lineitem-desc')?.addEventListener('input', () => {
+        if (row.__selectedInvoiceLineItem || !row.querySelector('.lineitem-project-select')?.value) return;
+        updateInvoiceDescriptionSuggestions(row);
+        renderInvoiceLineItemOptions(row);
       });
     }
 
@@ -909,8 +926,8 @@ async function openInvoiceModal(invoiceId, options = {}) {
       renderInvoiceBulkLineItemOptions(document.getElementById('invoice-bulk-lineitem-input')?.value || '');
       showInvoiceBulkLineItemSuggestionBox();
     });
-    document.getElementById('invoice-bulk-lineitem-input')?.addEventListener('blur', () => {
-      setTimeout(() => hideInvoiceBulkLineItemSuggestionBox(), 150);
+    document.getElementById('invoice-bulk-lineitem-wrap')?.addEventListener('focusout', event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) hideInvoiceBulkLineItemSuggestionBox();
     });
     document.getElementById('invoice-delete-selected-lineitems')?.addEventListener('click', deleteSelectedInvoiceLineItems);
     handleInvoiceBulkActionChange().catch(err => console.error('Invoice bulk inputs initialization failed:', err));
@@ -1001,6 +1018,7 @@ async function openInvoiceModal(invoiceId, options = {}) {
     };
 
     approveBtn.onclick = async function() {
+      const detailState = window.__inlineDetailState;
       const vendor = document.getElementById('review-invoice-vendor').value;
       const totalVal = document.getElementById('review-invoice-total').value.replace(/[^\d.]/g, '');
       const taxVal = parseFloat(document.getElementById('review-invoice-tax')?.value) || 0;
@@ -1084,8 +1102,12 @@ async function openInvoiceModal(invoiceId, options = {}) {
           throw new Error(error.message || 'Unable to update bill status.');
         }
         showToast(markPaidMode ? 'Bill marked as Paid!' : (createMode ? 'Bill saved and approved!' : 'Invoice approved!'), 4000, { type: 'success' });
-        closeInvoiceModal();
-        refreshFinancialSections({ expensesTab: document.querySelector('.expenses-tab.active')?.dataset.tab });
+        if (!createMode && !markPaidMode) {
+          await advanceAfterInvoiceApproval(detailState);
+        } else {
+          closeInvoiceModal();
+          refreshFinancialSections({ expensesTab: document.querySelector('.expenses-tab.active')?.dataset.tab });
+        }
       } catch (err) {
         console.error('Failed to update bill status:', err);
         showToast(err.message || 'Unable to update bill status.', 6000, { type: 'error' });
@@ -1102,15 +1124,25 @@ async function openInvoiceModal(invoiceId, options = {}) {
 
 
 
-function closeInvoiceModal() {
-  const modal = document.getElementById("invoice-modal");
-  const container = document.getElementById("invoice-details");
+async function advanceAfterInvoiceApproval(detailState) {
+  const ids = detailState?.type === 'bill' && Array.isArray(detailState.ids) ? detailState.ids : [];
+  const index = ids.findIndex(id => String(id) === String(detailState?.id));
+  const candidates = index < 0 ? [] : ids.slice(index + 1).concat(ids.slice(0, index));
+  const refreshed = await refreshFinancialSections({ expensesTab: document.querySelector('.expenses-tab.active')?.dataset.tab });
+  if (window.__inlineDetailState !== detailState) return;
+  if (refreshed === false) {
+    showToast('Bill approved, but the bill list could not be refreshed.', 6000, { type: 'error' });
+    closeInvoiceModal();
+    return;
+  }
+  const available = new Set((window.__billDetailRefs || []).map(id => String(id)));
+  const nextId = candidates.find(id => available.has(String(id)));
+  if (nextId) await openInvoiceModal(nextId);
+  else closeInvoiceModal();
+}
 
-  modal.classList.remove("show");
-  setTimeout(() => {
-    modal.style.display = "none";
-    container.innerHTML = ""; //  Clear modal content after closing
-  }, 300);
+function closeInvoiceModal() {
+  hideInlineDetail('invoice-modal');
 }
 
   
@@ -1468,14 +1500,14 @@ async function fetchAndRenderInvoices(status, tbodyId) {
     } else if (status) {
       filtered = filtered.filter(inv => (inv.status || '').toLowerCase() === status.toLowerCase());
     }
-    window.__billDetailRefs = filtered.map(inv => inv.invoiceNumber || inv.ref || '').filter(Boolean);
+    window.__billDetailRefs = filtered.map(inv => inv.invoiceNumber || inv.ref || inv._id || '').filter(Boolean);
     const tbody = document.getElementById(tbodyId);
     const paginationContainer = document.getElementById(`${tbodyId}-pagination`);
-    if (!tbody) return;
+    if (!tbody) return false;
     if (!filtered.length) {
       tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:24px;color:#64748b;">No invoices found.</td></tr>`;
       if (paginationContainer) paginationContainer.innerHTML = '';
-      return;
+      return true;
     }
     // Use preloaded caches to avoid refetching vendors/projects on every switch
     try {
@@ -1502,7 +1534,7 @@ async function fetchAndRenderInvoices(status, tbodyId) {
     const rows = filtered.map(inv => {
       let vendor = getVendorName(inv.vendorId, inv);
       let job = getInvoiceProjectDisplay(inv, projectCache, idOf, looksLikeObjectId);
-      const invNum = inv.invoiceNumber || '';
+      const invNum = inv.invoiceNumber || inv.ref || inv._id || '';
       const amount = typeof inv.total === 'number' ? `$${inv.total.toFixed(2)}` : '';
       const created = inv.date ? new Date(inv.date).toLocaleDateString() : (inv.createdAt ? new Date(inv.createdAt).toLocaleDateString() : '');
       const statusVal = inv.status || '';
@@ -1659,10 +1691,12 @@ async function fetchAndRenderInvoices(status, tbodyId) {
         refreshFinancialSections({ expensesTab: document.querySelector('.expenses-tab.active')?.dataset.tab });
       };
     }
+    return true;
   } catch (err) {
     console.error('Failed to load bills:', err);
     const tbody = document.getElementById(tbodyId);
     if (tbody) tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:24px;color:#ef4444;">Failed to load invoices.</td></tr>`;
+    return false;
   }
 }
 
@@ -1977,11 +2011,11 @@ function autoSuggestBills() {
 
 function rerenderBillsCurrentTab() {
   const active = document.querySelector('.bills-tab.active')?.getAttribute('data-tab') || 'inbox';
-  if (active === 'waiting') fetchAndRenderInvoices('Pending', 'bills-waiting-tbody');
-  else if (active === 'approved') fetchAndRenderInvoices('Approved', 'bills-approved-tbody');
-  else if (active === 'paid') fetchAndRenderInvoices('Paid', 'bills-paid-tbody');
-  else if (active === 'all') fetchAndRenderInvoices(null, 'bills-all-tbody');
-  else fetchAndRenderInvoices('__inbox__', 'bills-inbox-tbody');
+  if (active === 'waiting') return fetchAndRenderInvoices('Pending', 'bills-waiting-tbody');
+  if (active === 'approved') return fetchAndRenderInvoices('Approved', 'bills-approved-tbody');
+  if (active === 'paid') return fetchAndRenderInvoices('Paid', 'bills-paid-tbody');
+  if (active === 'all') return fetchAndRenderInvoices(null, 'bills-all-tbody');
+  return fetchAndRenderInvoices('__inbox__', 'bills-inbox-tbody');
 }
 
 
