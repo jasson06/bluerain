@@ -2937,7 +2937,7 @@ async function deleteVendorW9(id) {
   }
 }
 
-// ✅ NEW: Show vendor details in the modal
+// Hide assignment section by default
 // Details panel removed – no separate details view.
 
 
@@ -3064,9 +3064,7 @@ document.getElementById('open-assignment-section').addEventListener('click', (e)
 
 // Optionally, add a way to go back to dashboard (e.g., clicking "Home" or another tab)
 document.querySelectorAll('.sidebar nav ul li a').forEach(link => {
-    if (link.id !== 'open-assignment-section' && link.id !== 'nav-project-analyzer'
-        && !link.hasAttribute('data-financials-section')
-        && !(link.getAttribute('onclick') || '').includes('openSubcontractorsModal')) {
+    if (link.id !== 'open-assignment-section') {
       link.addEventListener('click', () => {
         // Show dashboard columns and other main sections and hide secondary sections
         showDashboardFromAnySection();

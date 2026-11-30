@@ -1,0 +1,13 @@
+:root {
+  --primary-color: #0f4c75;
+  --secondary-color: #3282b8;
+  --hover-color: #0056b3;
+  --brand-primary: var(--primary-color);
+  --brand-accent: var(--secondary-color);
+  --brand-hover: var(--hover-color);
+  --brand-accent-rgb: 50, 130, 184;
+  --brand-light: #7db7d9;
+  --brand-border: #a7cde4;
+  --brand-soft: #e8f3fa;
+  --brand-softest: #f2f8fc;
+}

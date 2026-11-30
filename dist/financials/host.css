@@ -1,0 +1,40 @@
+.financials-host-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #f5f7fa;
+}
+.financials-host-frame[hidden],
+#home-financials-workspace[hidden] { display: none !important; }
+.financials-host-status { padding: 24px; color: #475569; }
+.main-content.home-financials-active {
+  padding: 0;
+  margin-top: 0;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.main-content.home-financials-active > *:not(#home-financials-workspace) { display: none !important; }
+#home-financials-workspace {
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+}
+@media (min-width: 1025px) {
+  .main-content.home-financials-active {
+    margin-right: 0;
+    width: calc(100% - 110px);
+    max-width: none;
+  }
+}
+@media (max-width: 768px) {
+  .main-content.home-financials-active {
+    margin-left: 0 !important;
+    width: 100%;
+    max-width: none;
+    height: calc(100vh - 98px - env(safe-area-inset-bottom, 0px));
+    height: calc(100dvh - 98px - env(safe-area-inset-bottom, 0px));
+  }
+}
