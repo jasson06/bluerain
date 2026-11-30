@@ -47,7 +47,7 @@ button, input, textarea {
   position: fixed;
   top: 0;
   left: 0;
-  width: 158px;
+  width: 200px;
   height: 100vh;
   background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
   color: white;
@@ -4120,9 +4120,9 @@ body.mobile-toolbar-scrolled .bottom-toolbar:focus-within {
     gap: 8px;
   }
   .main-content {
-    margin-left: 110px; /* sidebar width */
+    margin-left: 135px; /* sidebar width */
     margin-right: 340px; /* daily updates panel width */
-    width: calc(100% - 110px - 380px);
+    width: calc(100% - 135px - 340px);
     transition: margin-left 0.3s ease, margin-right 0.3s ease, width 0.3s ease;
     margin-top: 65px;
   }

@@ -22,6 +22,56 @@
   min-height: 0;
   width: 100%;
 }
+.sidebar .sidebar-flyout-toggle {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 10px 15px;
+  border: 0;
+  border-radius: var(--border-radius);
+  background: transparent;
+  color: var(--light-color);
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+.sidebar .sidebar-flyout-toggle > i:first-child { margin-right: 10px; }
+.sidebar .sidebar-flyout-arrow { margin-left: auto; }
+.sidebar .sidebar-flyout-toggle:hover,
+.sidebar .sidebar-flyout-toggle:focus-visible,
+.sidebar .sidebar-flyout-toggle[aria-expanded="true"],
+.sidebar .sidebar-flyout-toggle.has-active-section {
+  background: var(--secondary-color);
+  color: white;
+  transform: scale(1.05);
+  padding: 10px;
+  margin: 10px;
+  width: calc(100% - 20px);
+}
+.sidebar-flyout {
+  position: fixed;
+  z-index: 1100;
+  min-width: 180px;
+  padding: 6px;
+  border-radius: 8px;
+  background: #0f4c75;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+.sidebar-flyout[hidden] { display: none; }
+.sidebar-flyout a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 5px;
+  color: white;
+  text-decoration: none;
+}
+.sidebar-flyout a:hover,
+.sidebar-flyout a:focus-visible,
+.sidebar-flyout a.active { background: var(--secondary-color); }
+.sidebar-flyout a i { width: 16px; text-align: center; }
 @media (min-width: 1025px) {
   .main-content.home-financials-active {
     margin-right: 0;

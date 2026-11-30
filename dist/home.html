@@ -15,6 +15,16 @@
 
 <body>
   <button class="hamburger">&#9776;</button>
+  <div id="create-new-menu" class="sidebar-flyout" aria-label="Create New" hidden>
+    <a href="#" onclick="openNewClientModal(); return false;"><i class="fas fa-user-plus"></i> Add Client</a>
+    <a href="#" onclick="openNewProjectModal(); return false;"><i class="fas fa-folder-plus"></i> Add New Project</a>
+    <a href="createquote.html"><i class="fas fa-file-invoice-dollar"></i> Create Quote</a>
+  </div>
+  <div id="job-financials-menu" class="sidebar-flyout" aria-label="Job Financials" hidden>
+    <a href="#" data-financials-section="jobs"><i class="fas fa-briefcase"></i> Jobs</a>
+    <a href="#" data-financials-section="bills"><i class="fas fa-file-invoice-dollar"></i> Bills</a>
+    <a href="#" data-financials-section="expenses"><i class="fas fa-receipt"></i> Expenses</a>
+  </div>
   <!-- Sidebar -->
   <div class="sidebar">
     <div class="logo">
@@ -26,25 +36,20 @@
     <nav>
       <ul>
         <li><a href="#" id="nav-home" class="active"><i class="fas fa-home"></i> Home</a></li>
-        <li>
-          <!-- Create New Dropdown -->
-          <div class="dropdown">
-            <button class="dropdown-button">Create New</button>
-            <div class="dropdown-content">
-              <a href="#" onclick="openNewClientModal(); return false;">Add Client</a>
-            
-              <a href="#" onclick="openNewProjectModal(); return false;">Add New Project</a> <!-- New Option -->
-              <a href="createquote.html">Create Quote</a>
-            </div>
-          </div>
+        <li class="create-new-item">
+          <button type="button" class="sidebar-flyout-toggle create-new-toggle" aria-expanded="false" aria-controls="create-new-menu">
+            <i class="fas fa-plus"></i><span>Create New</span><i class="fas fa-angle-right sidebar-flyout-arrow"></i>
+          </button>
         </li>
 
          <li><a href="property-management.html"><i class="fas fa-building"></i> Rental Management</a></li>
 
-         
-         <li><a href="#" data-financials-section="jobs"><i class="fas fa-briefcase"></i> Jobs</a></li>
-         <li><a href="#" data-financials-section="bills"><i class="fas fa-file-invoice-dollar"></i> Bills</a></li>
-         <li><a href="#" data-financials-section="expenses"><i class="fas fa-receipt"></i> Expenses</a></li>
+         <li><a href="project-financials.html"><i class="fas fa-dollar-sign"></i> Project Financials</a></li>
+         <li class="job-financials-item">
+           <button type="button" class="sidebar-flyout-toggle job-financials-toggle" aria-expanded="false" aria-controls="job-financials-menu">
+             <i class="fas fa-briefcase"></i><span>Job Financials</span><i class="fas fa-angle-right sidebar-flyout-arrow"></i>
+           </button>
+         </li>
 
          <li><a href="#" id="nav-project-analyzer"><i class="fas fa-chart-pie"></i> Project Analyzer</a></li>
 
@@ -82,10 +87,10 @@
         <li><a href="#" id="openCustomReport"><i class="fas fa-chart-line"></i> Reports</a></li>
 
 
-
         <li><a href="selection-Board.html"><i class="fas fa-list-alt"></i> Selection Boards</a></li>
         
 
+        
         
         
 
