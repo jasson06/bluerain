@@ -6,6 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Bluerain Dashboard</title>
   <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="financials/host.css">
   
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -41,6 +43,9 @@
 </a></li>
 
 <li><a href="project-financials.html"><i class="fas fa-dollar-sign"></i> Project Financials</a></li>
+          <li><a href="#" data-financials-section="jobs"><i class="fas fa-briefcase"></i> Jobs</a></li>
+         <li><a href="#" data-financials-section="bills"><i class="fas fa-file-invoice-dollar"></i> Bills</a></li>
+         <li><a href="#" data-financials-section="expenses"><i class="fas fa-receipt"></i> Expenses</a></li>
         
         <li><a href="quotes.html"><i class="fas fa-list-alt"></i> Quotes</a></li>
 
@@ -80,6 +85,7 @@
 
   <!-- Main Content -->
     <div class="main-content">
+        <section id="home-financials-workspace" aria-label="Financial workspace" hidden></section>
 <header>
   <div class="header-logo">
     <div class="avatar">B</div>
@@ -524,6 +530,7 @@
 
   <!-- ✅ Your custom script -->
 <script src="script.js"></script>
+  <script type="module" src="home-financials.js"></script>
       
 <!-- ✅ Google Maps API -->
 <script
