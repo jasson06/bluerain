@@ -6,6 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Bluerain Dashboard</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="financials/host.css">
   
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -23,26 +25,31 @@
     </div>
     <nav>
       <ul>
-        <li><a href="#" class="active"><i class="fas fa-home"></i> Home</a></li>
+        <li><a href="#" id="nav-home" class="active"><i class="fas fa-home"></i> Home</a></li>
         <li>
-           <!-- Create New Dropdown -->
+          <!-- Create New Dropdown -->
           <div class="dropdown">
             <button class="dropdown-button">Create New</button>
             <div class="dropdown-content">
-            <a href="#" onclick="openNewClientModal(); return false;">Add Client</a>
+              <a href="#" onclick="openNewClientModal(); return false;">Add Client</a>
             
-             <a href="#" onclick="openNewProjectModal(); return false;">Add New Project</a> <!-- New Option -->
+              <a href="#" onclick="openNewProjectModal(); return false;">Add New Project</a> <!-- New Option -->
               <a href="createquote.html">Create Quote</a>
             </div>
           </div>
         </li>
 
-         <li><a href="property-management.html"><i class="fas fa-building"></i> Rental Management
-</a></li>
+         <li><a href="property-management.html"><i class="fas fa-building"></i> Rental Management</a></li>
 
-<li><a href="project-financials.html"><i class="fas fa-dollar-sign"></i> Project Financials</a></li>
-        
+         <li><a href="project-financials.html"><i class="fas fa-dollar-sign"></i> Project Financials</a></li>
+         <li><a href="#" data-financials-section="jobs"><i class="fas fa-briefcase"></i> Jobs</a></li>
+         <li><a href="#" data-financials-section="bills"><i class="fas fa-file-invoice-dollar"></i> Bills</a></li>
+         <li><a href="#" data-financials-section="expenses"><i class="fas fa-receipt"></i> Expenses</a></li>
+
+         <li><a href="#" id="nav-project-analyzer"><i class="fas fa-chart-pie"></i> Project Analyzer</a></li>
+
         <li><a href="quotes.html"><i class="fas fa-list-alt"></i> Quotes</a></li>
+
 
         <li>
           <a href="createquote.html?modal=laborCost">
@@ -55,35 +62,48 @@
           </a>
         </li>
         
-           <li><a href="clients.html"><i class="fas fa-list-alt"></i>Clients</a></li>
 
-                 <li id="assignment-nav-item">
+        <li><a href="clients.html"><i class="fas fa-list-alt"></i>Clients</a></li>
+
+         <li id="assignment-nav-item">
     <a href="#" id="open-assignment-section"><i class="fas fa-tasks"></i> Assignments</a>
         </li>
         
+
         <li>
           <a href="#" onclick="openSubcontractorsModal();return false;">
             <i class="fas fa-users-cog"></i> Subcontractors
           </a>
         </li>
+       
 
-        
         <li><a href="files.html"><i class="fas fa-folder-open"></i> Files</a></li>
 
-    <li><a href="#" id="openCustomReport"><i class="fas fa-chart-line"></i> Reports</a></li>
-    
-        <li><a href="Selection-Board.html"><i class="fas fa-list-alt"></i> Selection Boards</a></li>
+        <li><a href="#" id="openCustomReport"><i class="fas fa-chart-line"></i> Reports</a></li>
+
+
+
+        <li><a href="selection-Board.html"><i class="fas fa-list-alt"></i> Selection Boards</a></li>
+        
+        
+        
+        
+        
+
+
 
       </ul>
     </nav>
   </div>
 
   <!-- Main Content -->
-    <div class="main-content">
+  <div class="main-content">
+  <section id="home-financials-workspace" aria-label="Financial workspace" hidden></section>
+ 
 <header>
   <div class="header-logo">
     <div class="avatar">B</div>
-    <h1 id="manager-name">  <div class="project-search-bar">
+    <h1>  <div class="project-search-bar">
     <i class="fas fa-search project-search-icon"></i>
     <input type="text" id="project-search-input" placeholder="Search jobs" autocomplete="off">
     <button type="button" id="project-search-clear" aria-label="Clear job search">&times;</button>
@@ -102,6 +122,7 @@
           
         "></span>
         
+        
       <div class="maintenance-notification-wrapper" style="position: relative;">
   <button id="maintenanceNotifBtn" class="notif-icon-btn" style="position: relative;">
     <i class="fas fa-tools"></i>
@@ -115,7 +136,11 @@
   </div>
 </div>
   </div>
-      
+   
+
+    
+
+    
 <div class="tab-container">
     <button class="tab active" data-tab="upcoming">
         Upcoming Projects <span id="upcoming-count">0</span>
@@ -131,7 +156,8 @@
     </button>
 </div>
 
-  <div id="project-search-no-results" class="project-search-no-results">No matching jobs.</div>
+
+    <div id="project-search-no-results" class="project-search-no-results">No matching jobs.</div>
     
       <div class="columns-container">
         <div class="column" id="Upcoming-projects-column">
@@ -156,7 +182,304 @@
     </div>
 
 
-  <section id="assignments-section" style="margin-top: 40px;">
+
+       <!-- Project Analyzer inline BRRR calculator -->
+    <div id="project-analyzer-wrapper" style="display:none;width:100%;min-height:600px;">
+      <div class="brrr-root">
+        <div class="app">
+          <div class="panel left">
+            <div class="hero">
+              <div>
+                <h1>🏗️ BRRR Calculator</h1>
+              </div>
+            </div>
+
+            <div class="toolbar">
+              <div class="button-row">
+                <button class="secondary" id="sampleBtn">Load Example</button>
+                <button class="ghost" id="clearBtn">Clear Inputs</button>
+              </div>
+              <div class="button-row">
+                <button class="ghost" id="openAllBtn">Open All</button>
+                <button class="ghost" id="closeAllBtn">Collapse All</button>
+              </div>
+            </div>
+
+            <details class="section" open>
+              <summary>
+                <div class="summary-left">
+                  <div class="icon">🏠</div>
+                  <div>
+                    <div class="sum-title">Acquisition & Rehab</div>
+                    <div class="sum-sub">Purchase, closing, rehab, hold period, ARV</div>
+                  </div>
+                </div>
+                <div class="chev">⌄</div>
+              </summary>
+              <div class="section-body">
+                <div class="grid">
+                  <div class="field">
+                    <label>Purchase Price</label>
+                    <input type="number" id="purchase" value="150000">
+                  </div>
+                  <div class="field">
+                    <label>Closing Costs
+                      <span class="tip" tabindex="0" data-tip="Buyer-side acquisition costs only. Include title, escrow, recording, lender fees, and anything paid to buy the property. Do not include rehab or refinance closing costs here.">?</span>
+                    </label>
+                    <input type="number" id="closing" value="5000">
+                  </div>
+                  <div class="field">
+                    <label>Rehab Cost
+                      <span class="tip" tabindex="0" data-tip="Total renovation budget including labor, materials, permits, dumpsters, and contingency. This number usually has a big effect on all BRRR outputs.">?</span>
+                    </label>
+                    <input type="number" id="rehab" value="40000">
+                  </div>
+                  <div class="field">
+                    <label>Holding Months
+                      <span class="tip" tabindex="0" data-tip="Estimated months from closing through rehab and lease-up until refinance or sale. Used to estimate project carry.">?</span>
+                    </label>
+                    <input type="number" id="holdMonths" value="6">
+                  </div>
+                  <div class="field">
+                    <label>ARV / Stabilized Value
+                      <span class="tip" tabindex="0" data-tip="Expected appraised value after rehab is complete and the property is stabilized. For BRRR, this drives refinance proceeds and equity created.">?</span>
+                    </label>
+                    <input type="number" id="arv" value="250000">
+                  </div>
+                  <div class="field">
+                    <label>Refi Closing Costs %
+                      <span class="tip" tabindex="0" data-tip="Percentage of the new refinance loan amount lost to refinance costs. Typical estimates are often around 2% to 4%.">?</span>
+                    </label>
+                    <input type="number" id="refiCostsPct" value="3">
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <details class="section" open>
+              <summary>
+                <div class="summary-left">
+                  <div class="icon">💳</div>
+                  <div>
+                    <div class="sum-title">Initial Financing</div>
+                    <div class="sum-sub">LTC, rate, points, rehab draw utilization</div>
+                  </div>
+                </div>
+                <div class="chev">⌄</div>
+              </summary>
+              <div class="section-body">
+                <div class="grid">
+                  <div class="field">
+                    <label>Initial Loan LTC %
+                      <span class="tip" tabindex="0" data-tip="Loan-to-cost on purchase + rehab + acquisition closing costs. Example: 85% LTC means the lender covers 85% of total project cost.">?</span>
+                    </label>
+                    <input type="number" id="ltc" value="85">
+                  </div>
+                  <div class="field">
+                    <label>Initial Interest Rate %
+                      <span class="tip" tabindex="0" data-tip="Annual rate on the acquisition or bridge loan. This calculator estimates interest-only carry during the project.">?</span>
+                    </label>
+                    <input type="number" id="initialRate" value="11">
+                  </div>
+                  <div class="field">
+                    <label>Loan Points %
+                      <span class="tip" tabindex="0" data-tip="Origination points charged on the initial loan. 2 points means 2% of the initial loan amount paid up front.">?</span>
+                    </label>
+                    <input type="number" id="points" value="2">
+                  </div>
+                  <div class="field">
+                    <label>Average Draw Utilization %
+                      <span class="tip" tabindex="0" data-tip="You usually are not paying interest on 100% of the rehab budget the whole time. A value like 50% approximates the average rehab balance drawn during the project.">?</span>
+                    </label>
+                    <input type="number" id="drawUtil" value="50">
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <details class="section" open>
+              <summary>
+                <div class="summary-left">
+                  <div class="icon">💵</div>
+                  <div>
+                    <div class="sum-title">Income</div>
+                    <div class="sum-sub">Rent, other income, vacancy, credit loss</div>
+                  </div>
+                </div>
+                <div class="chev">⌄</div>
+              </summary>
+              <div class="section-body">
+                <div class="grid">
+                  <div class="field">
+                    <label>Monthly Rent (Total)</label>
+                    <input type="number" id="rent" value="2600">
+                  </div>
+                  <div class="field">
+                    <label>Other Monthly Income
+                      <span class="tip" tabindex="0" data-tip="Laundry, parking, pet rent, RUBS, storage, or other recurring monthly income expected after stabilization.">?</span>
+                    </label>
+                    <input type="number" id="otherIncome" value="0">
+                  </div>
+                  <div class="field">
+                    <label>Vacancy %
+                      <span class="tip" tabindex="0" data-tip="Allowance for turnover and downtime. Many small rental analyses use 5% to 8%, but use what is realistic for the asset and market.">?</span>
+                    </label>
+                    <input type="number" id="vacancy" value="6">
+                  </div>
+                  <div class="field">
+                    <label>Bad Debt / Credit Loss %
+                      <span class="tip" tabindex="0" data-tip="Separate from vacancy. This captures unpaid rent, concessions, or collection loss. Use 0% if you prefer not to model it separately.">?</span>
+                    </label>
+                    <input type="number" id="creditLoss" value="1">
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <details class="section" open>
+              <summary>
+                <div class="summary-left">
+                  <div class="icon">🧾</div>
+                  <div>
+                    <div class="sum-title">Operating Expenses</div>
+                    <div class="sum-sub">Taxes, insurance, maintenance, CapEx, management, other OpEx</div>
+                  </div>
+                </div>
+                <div class="chev">⌄</div>
+              </summary>
+              <div class="section-body">
+                <div class="grid">
+                  <div class="field">
+                    <label>Property Taxes (Annual)
+                      <span class="tip" tabindex="0" data-tip="Use stabilized taxes, not necessarily the seller's current tax bill. This is one of the most common sources of deal-analysis error.">?</span>
+                    </label>
+                    <input type="number" id="taxes" value="5000">
+                  </div>
+                  <div class="field">
+                    <label>Insurance (Annual)</label>
+                    <input type="number" id="insurance" value="2200">
+                  </div>
+                  <div class="field">
+                    <label>Repairs & Maintenance %
+                      <span class="tip" tabindex="0" data-tip="Routine ongoing repairs only. This is separate from CapEx. Many investors use roughly 4% to 8% of collected income.">?</span>
+                    </label>
+                    <input type="number" id="maintenance" value="5">
+                  </div>
+                  <div class="field">
+                    <label>Capital Reserves %
+                      <span class="tip" tabindex="0" data-tip="Reserve for longer-term items like HVAC, roof, water heaters, exterior components, and flooring refreshes.">?</span>
+                    </label>
+                    <input type="number" id="capex" value="5">
+                  </div>
+                  <div class="field">
+                    <label>Management %
+                      <span class="tip" tabindex="0" data-tip="Use a real management fee even if you self-manage when you want a truer picture of the deal. Enter 0 if you intentionally want owner-managed results.">?</span>
+                    </label>
+                    <input type="number" id="management" value="0">
+                  </div>
+                  <div class="field">
+                    <label>Utilities / HOA / Other (Annual)</label>
+                    <input type="number" id="otherOpEx" value="1200">
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <details class="section" open>
+              <summary>
+                <div class="summary-left">
+                  <div class="icon">🏦</div>
+                  <div>
+                    <div class="sum-title">Refinance Assumptions</div>
+                    <div class="sum-sub">LTV, rate, amortization, interest-only option</div>
+                  </div>
+                </div>
+                <div class="chev">⌄</div>
+              </summary>
+              <div class="section-body">
+                <div class="grid">
+                  <div class="field">
+                    <label>Refi LTV %
+                      <span class="tip" tabindex="0" data-tip="Loan-to-value on the refinance based on stabilized appraised value. A common assumption is 70% to 75%, but use your lender's actual terms.">?</span>
+                    </label>
+                    <input type="number" id="refiLtv" value="75">
+                  </div>
+                  <div class="field">
+                    <label>Refi Interest Rate %</label>
+                    <input type="number" id="refiRate" value="7.25">
+                  </div>
+                  <div class="field">
+                    <label>Amortization (Years)</label>
+                    <input type="number" id="amortYears" value="30">
+                  </div>
+                  <div class="field">
+                    <label>Interest-Only Refi?</label>
+                    <select id="interestOnly">
+                      <option value="no" selected>No</option>
+                      <option value="yes">Yes</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <details class="section">
+              <summary>
+                <div class="summary-left">
+                  <div class="icon">🔁</div>
+                  <div>
+                    <div class="sum-title">Flip Assumptions</div>
+                    <div class="sum-sub">Selling costs and other sale expenses</div>
+                  </div>
+                </div>
+                <div class="chev">⌄</div>
+              </summary>
+              <div class="section-body">
+                <div class="grid">
+                  <div class="field">
+                    <label>Selling Costs %
+                      <span class="tip" tabindex="0" data-tip="Broker commissions plus seller-paid closing costs and market prep. Many flips use 7% to 10% as a starting range.">?</span>
+                    </label>
+                    <input type="number" id="sellingCostsPct" value="8">
+                  </div>
+                  <div class="field">
+                    <label>Wholesale / Misc Sale Costs</label>
+                    <input type="number" id="miscSaleCosts" value="0">
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <div class="foot">
+              This is a practical underwriting model, not a lender-specific underwriting engine. It estimates initial carry using an interest-only approach and average rehab draw utilization rather than an exact draw schedule.
+            </div>
+          </div>
+
+          <div class="panel right">
+            <div class="result-header">
+              <div class="result-title">BRRR Results</div>
+              <div class="result-sub">Right-side list layout for fast scanning. Switch views below.</div>
+            </div>
+
+            <div class="mode-switch">
+              <button class="mode-btn active" id="rentalBtn">BRRR</button>
+              <button class="mode-btn" id="flipBtn">Flip</button>
+              <button class="mode-btn" id="bothBtn">Both</button>
+            </div>
+
+            <div id="rentalResults" class="results-column"></div>
+            <div id="flipResults" class="results-column hidden" style="margin-top:10px;"></div>
+
+            <div id="summary" class="quick-read"></div>
+            <div id="chips" class="chips"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+    
+    <section id="assignments-section" style="margin-top: 40px;">
   <h2>Assignments</h2>
   <div id="assignments-filters" style="display:flex;gap:12px;align-items:center;margin-bottom:12px;">
     <input type="text" id="filter-assignment-name" placeholder="Filter by Subcontractor Name" style="padding:7px 12px;border-radius:6px;border:1px solid #d1d5db;min-width:180px;max-width:220px;">
@@ -215,7 +538,7 @@
 </div>
 
 
-      
+    
     <section id="map-section">
       <h3>Project Locations</h3>
       <div id="map"></div>
@@ -257,7 +580,7 @@
       </label>
     </div>
   </div>
-  
+
    <!-- Daily Updates Panel -->
 <div id="daily-updates-panel">
 
@@ -301,9 +624,8 @@
   <i class="fas fa-plus"></i>
 </button>
 </h3>
-
-
     <!-- Place this above your #all-tasks-feed container -->
+      <!-- Place this above your #all-tasks-feed container -->
 <div id="task-filters" style="width:100%;margin-bottom:0;">
   <select id="combined-task-filter">
     <option value="">All Tasks</option>
@@ -322,9 +644,10 @@
       <p>Loading tasks...</p>
     </div>
   </div>
-</div>    
+</div>   
 
-    <!-- Subcontractors Inline Section (replaces modal) -->
+
+<!-- Subcontractors Inline Section (replaces modal) -->
 <section id="subcontractors-section" style="display:none; margin-top: 28px;">
   <div class="subcontractors-toolbar">
     <h2>Manage Subcontractors</h2>
@@ -373,7 +696,8 @@
       </table>
     </div>
   </div>
-    <div id="vendorDetailsModal" class="vendor-side-modal" aria-hidden="true">
+
+  <div id="vendorDetailsModal" class="vendor-side-modal" aria-hidden="true">
     <div id="vendorDetailsBackdrop" class="vendor-side-modal-backdrop"></div>
     <aside class="vendor-side-modal-panel" role="dialog" aria-modal="true" aria-labelledby="vendorDetailsTitle">
       <div class="vendor-side-modal-header">
@@ -405,6 +729,7 @@
     </aside>
   </div>
 </section>
+
 
 <!-- Custom Report Modal -->
 <div id="customReportModal" class="modal">
@@ -466,7 +791,10 @@
     <div id="customReportResult" class="report-result"></div>
   </div>
 </div>
-      
+
+
+
+
 
 <!-- Toast Notification -->
 <div id="toast" style="
@@ -515,16 +843,406 @@
   0% { transform: rotate(0deg); }
   100% { transform: rotate(360deg); }
 }
+
+/* Scoped BRRR calculator styles - adapted to dashboard light theme */
+.brrr-root{
+  --text:#0f172a;
+  --muted:#64748b;
+  --blue:#0f4c75;
+  --blue2:#3282b8;
+  --green:#16a34a;
+  --red:#dc2626;
+  --amber:#d97706;
+  font-size:0.9rem;
+  color:var(--text);
+  padding:8px 0;
+}
+
+.brrr-root *,
+.brrr-root *::before,
+.brrr-root *::after{
+  box-sizing:border-box;
+}
+
+.brrr-root .app{
+  max-width:1280px;
+  margin:0 auto;
+  display:grid;
+  grid-template-columns:minmax(340px, 820px) minmax(300px, 1fr);
+  gap:10px;
+  align-items:start;
+}
+
+@media (max-width:500px){
+  .brrr-root .app{grid-template-columns:1fr}
+}
+
+.brrr-root .panel{
+  background:#ffffff;
+  border:1px solid #e2e8f0;
+  border-radius:14px;
+  box-shadow:0 8px 18px rgba(15,23,42,0.06);
+  max-height:100%;
+  overflow-y:auto;
+  scrollbar-width:none;
+}
+.brrr-root .panel::-webkit-scrollbar{display:none}
+.brrr-root .left{padding:12px}
+.brrr-root .right{padding:10px}
+@media (max-width:1100px){
+  .brrr-root .right{position:static}
+}
+
+.brrr-root .hero{
+  display:flex;
+  justify-content:space-between;
+  gap:8px;
+  align-items:flex-start;
+  margin-bottom:8px;
+}
+.brrr-root .hero h1{
+  margin:0 0 2px;
+  font-size:20px;
+  line-height:1.08;
+  letter-spacing:-.02em;
+}
+.brrr-root .hero p{
+  margin:0;
+  color:var(--muted);
+  line-height:1.4;
+  max-width:760px;
+}
+.brrr-root .badge{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  border:1px solid #bfdbfe;
+  background:#eff6ff;
+  color:#1e40af;
+  padding:5px 8px;
+  border-radius:999px;
+  font-weight:700;
+  white-space:nowrap;
+}
+
+.brrr-root .toolbar{
+  display:flex;
+  justify-content:space-between;
+  gap:8px;
+  flex-wrap:wrap;
+  margin-bottom:6px;
+}
+.brrr-root .button-row{
+  display:flex;
+  gap:6px;
+  flex-wrap:wrap;
+}
+.brrr-root button{
+  border:1px solid transparent;
+  border-radius:8px;
+  padding:5px 9px;
+  cursor:pointer;
+  font-weight:700;
+  transition:.16s ease;
+}
+.brrr-root .mode-btn{
+  background:#e0f2fe;
+  color:#0f172a;
+  border:1px solid #bae6fd;
+}
+.brrr-root .mode-btn.active{
+  background:#ffffff;
+  color:#0f172a;
+  border-color:#3b82f6;
+  box-shadow:0 2px 6px rgba(59,130,246,0.25);
+}
+.brrr-root .mode-btn:hover,
+.brrr-root .ghost:hover,
+.brrr-root .secondary:hover{transform:translateY(-1px)}
+.brrr-root .secondary{
+  background:#3282b8;
+  color:#ffffff;
+  border-color:#2563eb;
+}
+.brrr-root .ghost{
+  background:#f8fafc;
+  color:#0f172a;
+  border:1px solid #e2e8f0;
+}
+
+.brrr-root details.section{
+  border:1px solid #e2e8f0;
+  background:#ffffff;
+  border-radius:14px;
+  margin-bottom:10px;
+  overflow:hidden;
+}
+.brrr-root details.section[open]{
+  box-shadow:0 2px 6px rgba(15,23,42,0.06);
+}
+.brrr-root details.section summary{
+  list-style:none;
+  cursor:pointer;
+  padding:12px 14px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+}
+.brrr-root details.section summary::-webkit-details-marker{display:none}
+.brrr-root .summary-left{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  min-width:0;
+}
+.brrr-root .icon{
+  width:28px;height:28px;border-radius:10px;
+  display:flex;align-items:center;justify-content:center;
+  background:#eff6ff;
+  border:1px solid #bfdbfe;
+  font-size:18px;
+  flex:0 0 auto;
+}
+.brrr-root .sum-title{
+  font-weight:800;
+  font-size:14px;
+}
+.brrr-root .sum-sub{
+  color:var(--muted);
+  font-size:11px;
+  margin-top:2px;
+}
+.brrr-root .chev{
+  color:var(--muted);
+  font-size:14px;
+  transition:transform .16s ease;
+}
+.brrr-root details.section[open] .chev{transform:rotate(180deg)}
+.brrr-root .section-body{padding:0 18px 18px}
+
+.brrr-root .grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px 12px;
+}
+@media (max-width:720px){
+  .brrr-root .grid{grid-template-columns:1fr}
+  .brrr-root .hero{flex-direction:column}
+}
+
+.brrr-root .field label{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  margin-bottom:4px;
+  color:#0f172a;
+  font-size:12px;
+  line-height:1.3;
+}
+.brrr-root .field input,
+.brrr-root .field select{
+  width:100%;
+  border-radius:8px;
+  border:1px solid #cbd5e1;
+  background:#ffffff;
+  color:#0f172a;
+  padding:8px 10px;
+  font-size:13px;
+  outline:none;
+}
+.brrr-root .field input:focus,
+.brrr-root .field select:focus{
+  border-color:#3b82f6;
+  box-shadow:0 0 0 2px rgba(59,130,246,.18);
+}
+.brrr-root .field .mini{
+  color:var(--muted);
+  font-size:11px;
+  margin-top:6px;
+}
+
+.brrr-root .tip{
+  position:relative;
+  display:inline-flex;
+  width:18px;height:18px;
+  align-items:center;justify-content:center;
+  border-radius:999px;
+  background:#e5f0ff;
+  border:1px solid #bfdbfe;
+  color:#1e3a8a;
+  font-size:11px;
+  cursor:help;
+  flex:0 0 auto;
+}
+.brrr-root .tip::after{
+  content:attr(data-tip);
+  position:absolute;
+  left:0;
+  bottom:130%;
+  width:280px;
+  max-width:min(280px,80vw);
+  background:#0f172a;
+  color:#e5e7eb;
+  border:1px solid rgba(148,163,184,.40);
+  border-radius:12px;
+  padding:10px 11px;
+  line-height:1.45;
+  font-size:12px;
+  box-shadow:0 10px 30px rgba(0,0,0,.42);
+  opacity:0;
+  pointer-events:none;
+  transform:translateY(4px);
+  transition:.14s ease;
+  z-index:60;
+}
+.brrr-root .tip:hover::after,
+.brrr-root .tip:focus::after{
+  opacity:1;
+  transform:translateY(0);
+}
+
+.brrr-root .result-header{margin-bottom:8px}
+.brrr-root .result-title{
+  font-size:16px;
+  font-weight:900;
+  margin:0 0 4px;
+}
+.brrr-root .result-sub{
+  color:#6b7280;
+  line-height:1.35;
+  font-size:11px;
+}
+
+.brrr-root .mode-switch{
+  display:grid;
+  grid-template-columns:1fr 1fr 1fr;
+  gap:6px;
+  margin-bottom:8px;
+}
+
+.brrr-root .results-column{
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  max-height:400px;
+  overflow-y:auto;
+  padding-right:4px;
+  scrollbar-width:none;
+}
+.brrr-root .results-column::-webkit-scrollbar{display:none}
+.brrr-root .results-column::-webkit-scrollbar-track{background:transparent}
+.brrr-root .results-column::-webkit-scrollbar-thumb{
+  background:rgba(148,163,184,.55);
+  border-radius:999px;
+}
+
+.brrr-root .metric{
+  display:grid;
+  grid-template-columns:minmax(0,1.35fr) auto;
+  grid-template-rows:auto auto;
+  grid-template-areas:
+    "label value"
+    "sub sub";
+  column-gap:6px;
+  row-gap:1px;
+  padding:6px 2px 6px 0;
+  border-bottom:1px solid rgba(148,163,184,.28);
+  cursor:default;
+  align-items:center;
+  position:relative;
+}
+.brrr-root .metric .k{
+  grid-area:label;
+  color:var(--muted);
+  font-size:11px;
+  text-transform:none;
+  letter-spacing:0;
+  margin:0;
+}
+.brrr-root .metric .v{
+  grid-area:value;
+  font-size:15px;
+  font-weight:800;
+  line-height:1.1;
+  word-break:break-word;
+  text-align:right;
+}
+.brrr-root .metric .s{
+  grid-area:sub;
+  display:none;
+}
+.brrr-root .metric::after{
+  content:attr(data-sub);
+  position:absolute;
+  left:0;
+  top:100%;
+  transform:translateY(6px);
+  max-width:min(260px, 70vw);
+  background:rgba(2,6,23,.84);
+  color:#e2e8f0;
+  border:1px solid rgba(148,163,184,.35);
+  border-radius:999px;
+  padding:7px 11px;
+  font-size:12px;
+  line-height:1.4;
+  box-shadow:0 10px 30px rgba(0,0,0,.55);
+  opacity:0;
+  pointer-events:none;
+  white-space:normal;
+  z-index:70;
+  transition:opacity .14s ease, transform .14s ease;
+}
+.brrr-root .metric:hover::after{
+  opacity:1;
+  transform:translateY(2px);
+}
+.brrr-root .positive{color:var(--green)}
+.brrr-root .negative{color:var(--red)}
+.brrr-root .warning{color:var(--amber)}
+
+.brrr-root .quick-read{
+  margin-top:10px;
+  border:1px solid #e2e8f0;
+  background:#f9fafb;
+  border-radius:14px;
+  padding:10px;
+  line-height:1.4;
+  font-size:12px;
+}
+.brrr-root .quick-read strong{font-weight:900}
+.brrr-root .chips{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:8px;
+}
+.brrr-root .chip{
+  border:1px solid #e5e7eb;
+  background:#f9fafb;
+  color:#1f2933;
+  padding:6px 8px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:700;
+}
+.brrr-root .hidden{display:none}
+.brrr-root .foot{
+  margin-top:16px;
+  font-size:12px;
+  color:var(--muted);
+  line-height:1.5;
+}
 </style>
 
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+ <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 
-  <!-- ✅ Your custom script -->
+<!-- ✅ Your custom script -->
 <script src="script.js"></script>
-      
+<script type="module" src="home-financials.js"></script>
+
 <!-- ✅ Google Maps API -->
 <script
   src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCvzkKpCkAY2PHwU8I8zZiM_FLMzMj1bbg&callback=initMap&loading=async"
@@ -534,11 +1252,335 @@
 <!-- ✅ MarkerClusterer -->
 <script src="https://unpkg.com/@googlemaps/markerclusterer/dist/index.min.js"></script>
 
+<!-- Project Analyzer toggle logic + BRRR calculator -->
+<script>
+  (function () {
+    const main = document.querySelector('.main-content');
+    const wrapper = document.getElementById('project-analyzer-wrapper');
+    const analyzerLink = document.getElementById('nav-project-analyzer');
+    const homeLink = document.getElementById('nav-home');
+
+    if (!main || !wrapper || !analyzerLink) return;
+
+    // Only hide the dashboard content sections, keep header and daily-updates panel visible
+    const dashboardSections = document.querySelectorAll(
+      '.columns-container, .tab-container, #projectFilters, #map-section, ' +
+      '#assignments-section, #lineItemsModal, #subcontractors-section, #customReportModal'
+    );
+
+    function showAnalyzer() {
+      dashboardSections.forEach(function (el) {
+        el.style.display = 'none';
+      });
+      wrapper.style.display = 'block';
+    }
+
+    function showDashboard() {
+      wrapper.style.display = 'none';
+      dashboardSections.forEach(function (el) {
+        el.style.display = '';
+      });
+    }
+
+    analyzerLink.addEventListener('click', function (e) {
+      e.preventDefault();
+      showAnalyzer();
+    });
+
+    if (homeLink) {
+      homeLink.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (typeof showDashboardFromAnySection === 'function') {
+          showDashboardFromAnySection();
+        } else {
+          showDashboard();
+        }
+      });
+    }
+
+    // BRRR calculator wiring
+    const ids = [
+      'purchase','closing','rehab','holdMonths','arv','refiCostsPct','ltc','initialRate','points','drawUtil',
+      'rent','otherIncome','vacancy','creditLoss','taxes','insurance','maintenance','capex','management','otherOpEx',
+      'refiLtv','refiRate','amortYears','sellingCostsPct','miscSaleCosts'
+    ];
+
+    const fmt = function (n) {
+      if (!isFinite(n)) return '$0';
+      return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: 'USD',
+        maximumFractionDigits: 0
+      }).format(n);
+    };
+
+    const pct = function (n) { return isFinite(n) ? n.toFixed(2) + '%' : '0.00%'; };
+    const num = function (id) {
+      const el = document.getElementById(id);
+      return el ? (+el.value || 0) : 0;
+    };
+
+    function pmt(rate, periods, principal) {
+      if (principal <= 0) return 0;
+      if (rate === 0) return principal / periods;
+      return principal * (rate * Math.pow(1 + rate, periods)) / (Math.pow(1 + rate, periods) - 1);
+    }
+
+    function metric(label, value, sub, cls) {
+      sub = sub || '';
+      cls = cls || '';
+      return (
+        '<div class="metric" data-sub="' + sub + '">' +
+          '<div class="k">' + label + '</div>' +
+          '<div class="v ' + cls + '">' + value + '</div>' +
+          '<div class="s">' + sub + '</div>' +
+        '</div>'
+      );
+    }
+
+    var mode = 'rental';
+
+    function applyMode() {
+      var rental = document.getElementById('rentalResults');
+      var flip = document.getElementById('flipResults');
+      var rentalBtn = document.getElementById('rentalBtn');
+      var flipBtn = document.getElementById('flipBtn');
+      var bothBtn = document.getElementById('bothBtn');
+
+      if (!rental || !flip || !rentalBtn || !flipBtn || !bothBtn) return;
+
+      rentalBtn.classList.toggle('active', mode === 'rental');
+      flipBtn.classList.toggle('active', mode === 'flip');
+      bothBtn.classList.toggle('active', mode === 'both');
+
+      if (mode === 'rental') {
+        rental.classList.remove('hidden');
+        flip.classList.add('hidden');
+      } else if (mode === 'flip') {
+        rental.classList.add('hidden');
+        flip.classList.remove('hidden');
+      } else {
+        rental.classList.remove('hidden');
+        flip.classList.remove('hidden');
+      }
+    }
+
+    function calculate() {
+      var purchase = num('purchase');
+      var closing = num('closing');
+      var rehab = num('rehab');
+      var holdMonths = num('holdMonths');
+      var arv = num('arv');
+      var refiCostsPct = num('refiCostsPct') / 100;
+
+      var ltc = num('ltc') / 100;
+      var initialRate = num('initialRate') / 100;
+      var points = num('points') / 100;
+      var drawUtil = num('drawUtil') / 100;
+
+      var rent = num('rent');
+      var otherIncome = num('otherIncome');
+      var vacancy = num('vacancy') / 100;
+      var creditLoss = num('creditLoss') / 100;
+
+      var taxes = num('taxes');
+      var insurance = num('insurance');
+      var maintenance = num('maintenance') / 100;
+      var capex = num('capex') / 100;
+      var management = num('management') / 100;
+      var otherOpEx = num('otherOpEx');
+
+      var refiLtv = num('refiLtv') / 100;
+      var refiRateAnnual = num('refiRate') / 100;
+      var amortYears = Math.max(num('amortYears'), 1);
+      var interestOnlySelect = document.getElementById('interestOnly');
+      var interestOnly = interestOnlySelect && interestOnlySelect.value === 'yes';
+
+      var sellingCostsPct = num('sellingCostsPct') / 100;
+      var miscSaleCosts = num('miscSaleCosts');
+
+      var totalProjectCost = purchase + closing + rehab;
+      var initialLoan = totalProjectCost * ltc;
+      var downPaymentCash = totalProjectCost - initialLoan;
+      var pointsCost = initialLoan * points;
+
+      var avgOutstanding = (purchase + closing) * ltc + (rehab * ltc * drawUtil);
+      var holdingInterest = avgOutstanding * initialRate * (holdMonths / 12);
+      var totalCashInBeforeRefi = downPaymentCash + pointsCost + holdingInterest;
+
+      var annualGrossPotential = (rent + otherIncome) * 12;
+      var vacancyLoss = annualGrossPotential * vacancy;
+      var creditLossAmt = annualGrossPotential * creditLoss;
+      var effectiveGrossIncome = annualGrossPotential - vacancyLoss - creditLossAmt;
+
+      var variableOpEx = effectiveGrossIncome * (maintenance + capex + management);
+      var totalOpEx = taxes + insurance + otherOpEx + variableOpEx;
+      var noi = effectiveGrossIncome - totalOpEx;
+
+      var capRateOnCost = totalProjectCost > 0 ? (noi / totalProjectCost) * 100 : 0;
+      var capRateOnArv = arv > 0 ? (noi / arv) * 100 : 0;
+
+      var refiLoan = arv * refiLtv;
+      var refiClosingCosts = refiLoan * refiCostsPct;
+      var netRefiProceedsBeforePayoff = refiLoan - refiClosingCosts;
+      var cashOutAtRefi = netRefiProceedsBeforePayoff - initialLoan;
+      var cashLeftInDeal = totalCashInBeforeRefi - cashOutAtRefi;
+      var equityCreated = arv - totalProjectCost;
+
+      var refiMonthlyRate = refiRateAnnual / 12;
+      var refiMonthlyPayment = interestOnly
+        ? (refiLoan * refiRateAnnual / 12)
+        : pmt(refiMonthlyRate, amortYears * 12, refiLoan);
+
+      var annualDebtService = refiMonthlyPayment * 12;
+      var annualCashFlow = noi - annualDebtService;
+      var monthlyCashFlow = annualCashFlow / 12;
+      var dscr = annualDebtService > 0 ? noi / annualDebtService : 0;
+      var cashOnCash = cashLeftInDeal > 0 ? (annualCashFlow / cashLeftInDeal) * 100 : 0;
+
+      var sellingCosts = arv * sellingCostsPct + miscSaleCosts;
+      var allInCostFlip = totalProjectCost + pointsCost + holdingInterest;
+      var flipProfit = arv - sellingCosts - allInCostFlip;
+      var flipMargin = arv > 0 ? (flipProfit / arv) * 100 : 0;
+      var rule70MaxOffer = (arv * 0.70) - rehab - closing;
+      var rule75MaxOffer = (arv * 0.75) - rehab - closing;
+
+      var rentalResultsEl = document.getElementById('rentalResults');
+      var flipResultsEl = document.getElementById('flipResults');
+      var summaryEl = document.getElementById('summary');
+      var chipsEl = document.getElementById('chips');
+
+      if (!rentalResultsEl || !flipResultsEl || !summaryEl || !chipsEl) return;
+
+      rentalResultsEl.innerHTML = [
+        metric('Total Project Cost', fmt(totalProjectCost), 'Purchase + acquisition closing + rehab'),
+        metric('Cash In Before Refi', fmt(totalCashInBeforeRefi), 'Down payment + points + holding interest'),
+        metric('Cash Out at Refi', fmt(cashOutAtRefi), 'Net refi proceeds after payoff', cashOutAtRefi >= 0 ? 'positive' : 'negative'),
+        metric('Cash Left in Deal', fmt(cashLeftInDeal), cashLeftInDeal <= 0 ? 'Full or better-than-full BRRR' : 'Remaining capital after refinance', cashLeftInDeal <= 0 ? 'positive' : ''),
+        metric('Equity Created', fmt(equityCreated), 'ARV less total project cost', equityCreated >= 0 ? 'positive' : 'negative'),
+        metric('NOI', fmt(noi), 'Annual net operating income'),
+        metric('Annual Debt Service', fmt(annualDebtService), interestOnly ? 'Interest-only refinance modeled' : 'Amortized refinance payment'),
+        metric('Monthly Cash Flow', fmt(monthlyCashFlow), 'After stabilized expenses and refinance debt', monthlyCashFlow >= 0 ? 'positive' : 'negative'),
+        metric('Cash-on-Cash Return', pct(cashOnCash), 'Based on cash left in the deal', cashOnCash >= 0 ? 'positive' : 'negative'),
+        metric('DSCR', dscr.toFixed(2), dscr >= 1.20 ? 'Generally financeable territory' : 'Often weak for lender standards', dscr >= 1.20 ? 'positive' : 'warning'),
+        metric('Cap Rate on Cost', pct(capRateOnCost), 'NOI ÷ total project cost'),
+        metric('Cap Rate on ARV', pct(capRateOnArv), 'NOI ÷ stabilized value')
+      ].join('');
+
+      flipResultsEl.innerHTML = [
+        metric('Estimated Flip Profit', fmt(flipProfit), 'Exit price less selling costs and all-in project costs', flipProfit >= 0 ? 'positive' : 'negative'),
+        metric('Flip Margin', pct(flipMargin), 'Profit ÷ exit price', flipMargin >= 0 ? 'positive' : 'negative'),
+        metric('70% Rule Max Offer', fmt(rule70MaxOffer), 'ARV × 70% − rehab − closing'),
+        metric('75% Rule Max Offer', fmt(rule75MaxOffer), 'ARV × 75% − rehab − closing'),
+        metric('Selling Costs', fmt(sellingCosts), 'Percent-based sale costs + misc sale costs'),
+        metric('All-In Flip Cost', fmt(allInCostFlip), 'Project cost + points + holding interest')
+      ].join('');
+
+      var brrrStrength =
+        cashLeftInDeal <= 0 && dscr >= 1.2 && monthlyCashFlow > 0 ? 'strong' :
+        dscr >= 1.1 && monthlyCashFlow >= 0 ? 'workable' :
+        'thin';
+
+      summaryEl.innerHTML =
+        '<strong>Quick read:</strong> On these assumptions, this looks <strong>' + brrrStrength +
+        '</strong> as a BRRR deal. You put in about <strong>' + fmt(totalCashInBeforeRefi) +
+        '</strong> before refinance, pull out about <strong>' + fmt(cashOutAtRefi) +
+        '</strong> at refinance, and leave about <strong>' + fmt(cashLeftInDeal) +
+        '</strong> in the deal. Stabilized cash flow is <strong class="' +
+        (monthlyCashFlow >= 0 ? 'positive' : 'negative') + '">' + fmt(monthlyCashFlow) +
+        '/month</strong> with a <strong class="' + (dscr >= 1.2 ? 'positive' : 'warning') +
+        '">DSCR of ' + dscr.toFixed(2) + '</strong>. Equity created is about <strong class="' +
+        (equityCreated >= 0 ? 'positive' : 'negative') + '">' + fmt(equityCreated) +
+        '</strong>. For a flip, projected profit is <strong class="' +
+        (flipProfit >= 0 ? 'positive' : 'negative') + '">' + fmt(flipProfit) + '</strong>.';
+
+      var chipHtml = [];
+      chipHtml.push('<div class="chip">Refi Loan ' + fmt(refiLoan) + '</div>');
+      chipHtml.push('<div class="chip">Holding Interest ' + fmt(holdingInterest) + '</div>');
+      chipHtml.push('<div class="chip">Points ' + fmt(pointsCost) + '</div>');
+      chipHtml.push('<div class="chip">Vacancy Loss ' + fmt(vacancyLoss) + '</div>');
+      chipHtml.push('<div class="chip">Credit Loss ' + fmt(creditLossAmt) + '</div>');
+      chipHtml.push('<div class="chip">OpEx ' + fmt(totalOpEx) + '</div>');
+      chipsEl.innerHTML = chipHtml.join('');
+
+      applyMode();
+    }
+
+    // Wire up BRRR buttons and inputs
+    var rentalBtn = document.getElementById('rentalBtn');
+    var flipBtn = document.getElementById('flipBtn');
+    var bothBtn = document.getElementById('bothBtn');
+
+    if (rentalBtn && flipBtn && bothBtn) {
+      rentalBtn.onclick = function () { mode = 'rental'; applyMode(); };
+      flipBtn.onclick = function () { mode = 'flip'; applyMode(); };
+      bothBtn.onclick = function () { mode = 'both'; applyMode(); };
+    }
+
+    ids.forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('input', calculate);
+    });
+
+    var interestOnlyEl = document.getElementById('interestOnly');
+    if (interestOnlyEl) interestOnlyEl.addEventListener('change', calculate);
+
+    var sampleBtn = document.getElementById('sampleBtn');
+    if (sampleBtn) {
+      sampleBtn.onclick = function () {
+        var sample = {
+          purchase:150000, closing:5000, rehab:40000, holdMonths:6, arv:250000, refiCostsPct:3,
+          ltc:85, initialRate:11, points:2, drawUtil:50, rent:2600, otherIncome:0, vacancy:6, creditLoss:1,
+          taxes:5000, insurance:2200, maintenance:5, capex:5, management:0, otherOpEx:1200,
+          refiLtv:75, refiRate:7.25, amortYears:30, sellingCostsPct:8, miscSaleCosts:0
+        };
+        Object.keys(sample).forEach(function (k) {
+          var input = document.getElementById(k);
+          if (input) input.value = sample[k];
+        });
+        if (interestOnlyEl) interestOnlyEl.value = 'no';
+        calculate();
+      };
+    }
+
+    var clearBtn = document.getElementById('clearBtn');
+    if (clearBtn) {
+      clearBtn.onclick = function () {
+        ids.forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el) el.value = '';
+        });
+        if (interestOnlyEl) interestOnlyEl.value = 'no';
+        calculate();
+      };
+    }
+
+    var openAllBtn = document.getElementById('openAllBtn');
+    var closeAllBtn = document.getElementById('closeAllBtn');
+    if (openAllBtn) {
+      openAllBtn.onclick = function () {
+        document.querySelectorAll('#project-analyzer-wrapper details.section').forEach(function (d) {
+          d.open = true;
+        });
+      };
+    }
+    if (closeAllBtn) {
+      closeAllBtn.onclick = function () {
+        document.querySelectorAll('#project-analyzer-wrapper details.section').forEach(function (d, i) {
+          d.open = (i === 0);
+        });
+      };
+    }
+
+    // Expose calculate globally so it can be called when Project Analyzer opens
+    window.brrrCalculate = calculate;
+  })();
+</script>
 
 
 <!-- Bottom Toolbar for Mobile -->
 <nav class="bottom-toolbar" aria-label="Mobile navigation">
-   <a href="home.html" class="toolbar-icon" id="toolbar-home">
+   <a href="index.html" class="toolbar-icon" id="toolbar-home">
     <i class="fas fa-home"></i>
     <span>Home</span>
   </a>
@@ -556,10 +1598,10 @@
   </a>
   <a href="#" class="toolbar-icon menu-link" id="toolbar-more">
     <i class="fas fa-ellipsis-h"></i>
-   <span>Menu</span>
+    <span>Menu</span>
   </a>
 </nav>
-     
+
 <!-- Modal for adding a new task -->
 <div id="addTaskModal" class="modal" style="display:none;">
   <div class="modal-content" style="max-width:420px;">
@@ -583,11 +1625,6 @@
   </div>
 </div>
 
-     
 </body>
 
 </html>
-
-
-
-

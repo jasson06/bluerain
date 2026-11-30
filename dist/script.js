@@ -1,5 +1,4 @@
 
-
     function showLoader() {
       document.getElementById('loader').style.display = 'flex';
     }
@@ -255,7 +254,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
     let map;
-     let geocoder;
+  let geocoder;
 let markers = [];
 let markerCluster;
 const geocodeCache = new Map();
@@ -265,7 +264,6 @@ const projectFilters = {
   completed: true,
   onMarket: true
 };
-
 
 const projectTypeFilters = {
   residential: true,
@@ -284,6 +282,9 @@ function passesProjectTypeFilter(project) {
   if (!normalizedType) return true;
   return !!projectTypeFilters[normalizedType];
 }
+
+
+
 
 
 
@@ -603,7 +604,7 @@ async function loadUpcomingProjects() {
   
     const today = new Date().toISOString().split("T")[0];
   
-   
+    
 
     try {
       // Fetch upcoming projects and today's updates
@@ -795,6 +796,7 @@ async function loadUpcomingProjects() {
   
     const today = new Date().toISOString().split("T")[0];
   
+   
 
     try {
       // Fetch completed projects and today's updates
@@ -874,7 +876,7 @@ async function loadUpcomingProjects() {
       console.error("❌ Error loading completed projects:", error);
       projectsList.innerHTML = "<p>Error loading completed projects. Please try again later.</p>";
     } finally {
-     
+      
       applyProjectSearchFilter();
     }
   }
@@ -994,6 +996,8 @@ function openNewClientModal() {
 }
 
 window.openNewClientModal = openNewClientModal;
+
+
 
 // --- Add this function to open the edit modal ---
 function openProjectEditModal(project) {
@@ -1248,7 +1252,6 @@ function addEditIconToProjectCard(itemDiv, project) {
   itemDiv.appendChild(editIcon);
 }
 
-
     
 
 
@@ -1446,6 +1449,7 @@ async function loadProjectLocations() {
   }
 }
 
+
 // ✅ Init Map
 function initMap() {
   const mapEl = document.getElementById("map");
@@ -1470,7 +1474,7 @@ function initMap() {
 function setupFilterCheckboxes() {
   document.querySelectorAll("#projectFilters input[type='checkbox']").forEach(cb => {
     cb.addEventListener("change", () => {
-     const filterGroup = cb.dataset.filterGroup || "status";
+      const filterGroup = cb.dataset.filterGroup || "status";
       if (filterGroup === "type") {
         projectTypeFilters[cb.value] = cb.checked;
       } else {
@@ -1941,17 +1945,16 @@ function createPhotoThumb(url, photoUrls, startIndex) {
   button.className = 'vendor-photo-thumb';
   button.title = 'Open photo';
 
-
   const loader = document.createElement('span');
   loader.className = 'vendor-photo-thumb-loader';
   button.appendChild(loader);
-    
+
   const img = document.createElement('img');
   img.loading = 'lazy';
   img.decoding = 'async';
   img.fetchPriority = 'low';
   img.alt = 'Assignment photo';
-    let settled = false;
+  let settled = false;
   const onDone = () => {
     if (settled) return;
     settled = true;
@@ -2380,7 +2383,7 @@ function openSubcontractorsModal() {
 
   // Show Subcontractors section and load data
   subcontractorsSection.style.display = 'block';
-     // Show modern loading spinner in vendor table while loading
+  // Show modern loading spinner in vendor table while loading
   if (vendorTableBody) {
     vendorTableBody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:32px 0;">
       <div style="display:inline-flex;align-items:center;justify-content:center;gap:16px;">
@@ -2403,7 +2406,7 @@ function openSubcontractorsModal() {
     backBtn.style.cssText = 'margin-bottom:18px;margin-top:8px;padding:7px 18px;font-size:1rem;border-radius:7px;background:#3282b8;color:#fff;border:none;cursor:pointer;font-weight:600;box-shadow:0 2px 8px rgba(37,99,235,0.08);';
     subcontractorsSection.insertBefore(backBtn, subcontractorsSection.firstChild);
     backBtn.addEventListener('click', () => {
-        closeVendorDetailsModal();
+      closeVendorDetailsModal();
       const mainContent = document.querySelector('.main-content');
       if (mainContent) {
         mainContent.classList.remove('only-subcontractors');
@@ -2440,7 +2443,7 @@ async function fetchVendors() {
 
     vendors.forEach(vendor => {
       const tr = document.createElement('tr');
-              tr.className = 'vendor-row-clickable';
+      tr.className = 'vendor-row-clickable';
       tr.tabIndex = 0;
       tr.dataset.name = (vendor.name || '').toLowerCase();
       tr.dataset.email = (vendor.email || '').toLowerCase();
@@ -2563,7 +2566,7 @@ async function fetchVendors() {
       tr.appendChild(w9Td);
       tr.appendChild(actionsTd);
 
-        tr.addEventListener('click', () => {
+      tr.addEventListener('click', () => {
         activeVendorDetailsTab = 'basic';
         openVendorDetailsModal(vendor._id);
       });
@@ -2577,14 +2580,13 @@ async function fetchVendors() {
 
       if (vendorTableBody) vendorTableBody.appendChild(tr);
     });
-      
+
     if (activeVendorDetailsId && vendorDetailsModal && vendorDetailsModal.classList.contains('is-open')) {
       const activeVendor = getVendorById(activeVendorDetailsId);
       if (activeVendor) {
         renderVendorDetailsModal(activeVendor, vendorProjectLookupCache.get(activeVendorDetailsId) || new Map(), false);
       }
     }
-      
   } catch (err) {
     console.error("Error fetching vendors:", err);
   }
@@ -2609,7 +2611,7 @@ async function updateVendorStatus(id, newStatus, rowEl, selectEl) {
     }
     // Success: update dataset + toast
     rowEl.dataset.status = newStatus.toLowerCase();
-        const vendor = getVendorById(id);
+    const vendor = getVendorById(id);
     if (vendor) vendor.status = newStatus.toLowerCase();
     applyStatusSelectStyle(selectEl);
     rerenderActiveVendorDetails();
@@ -2939,7 +2941,8 @@ async function deleteVendorW9(id) {
 // Details panel removed – no separate details view.
 
 
-// --- Assignments Section Logic ---
+// --- Assignments & Project Analyzer Section Logic ---
+
 const sidebarNav = document.querySelector('.sidebar nav ul');
 if (sidebarNav && !document.getElementById('assignment-nav-item')) {
   const assignmentLi = document.createElement('li');
@@ -2948,14 +2951,33 @@ if (sidebarNav && !document.getElementById('assignment-nav-item')) {
   sidebarNav.insertBefore(assignmentLi, sidebarNav.lastElementChild);
 }
 
-// --- Assignment Section Show/Hide Logic ---
+// --- Assignment / Analyzer Show/Hide Logic ---
 const mainContent = document.querySelector('.main-content');
 const assignmentSection = document.getElementById('assignments-section');
 const columnsContainer = document.querySelector('.columns-container');
 const mapSection = document.getElementById('map-section');
 const dailyUpdatesPanel = document.getElementById('daily-updates-panel');
+const projectAnalyzerWrapper = document.getElementById('project-analyzer-wrapper');
+const navProjectAnalyzer = document.getElementById('nav-project-analyzer');
+
+// Shared cleanup: undo openSubcontractorsModal state
+function cleanupSubcontractorsState() {
+  window.closeHomeFinancials?.();
+  closeVendorDetailsModal();
+  const mainContentEl = document.querySelector('.main-content');
+  if (mainContentEl && mainContentEl.classList.contains('only-subcontractors')) {
+    mainContentEl.classList.remove('only-subcontractors');
+    // Restore all children that openSubcontractorsModal hid
+    Array.from(mainContentEl.children).forEach(el => {
+      el.style.display = '';
+    });
+  }
+  const subcontractorsSectionEl = document.getElementById('subcontractors-section');
+  if (subcontractorsSectionEl) subcontractorsSectionEl.style.display = 'none';
+}
 
 function showAssignmentsSection() {
+  cleanupSubcontractorsState();
   if (columnsContainer) columnsContainer.style.display = 'none';
   if (mapSection) mapSection.style.display = 'none';
   if (dailyUpdatesPanel) dailyUpdatesPanel.style.display = isMobileView() ? 'none' : '';
@@ -2963,16 +2985,61 @@ function showAssignmentsSection() {
   if (tabContainer) tabContainer.style.display = 'none';
   const mapFilter = document.getElementById('projectFilters');
   if (mapFilter) mapFilter.style.display = 'none';
-  const subcontractorsSectionEl = document.getElementById('subcontractors-section');
-  if (subcontractorsSectionEl) subcontractorsSectionEl.style.display = 'none';
-  const mainContentEl = document.querySelector('.main-content');
-  if (mainContentEl && mainContentEl.classList.contains('only-subcontractors')) {
-    mainContentEl.classList.remove('only-subcontractors');
-  }
+  if (projectAnalyzerWrapper) projectAnalyzerWrapper.style.display = 'none';
   if (assignmentSection) assignmentSection.style.display = 'block';
   loadAssignments();
 }
 window.showAssignmentsSection = showAssignmentsSection;
+
+function showDashboardFromAnySection() {
+  cleanupSubcontractorsState();
+  if (columnsContainer) columnsContainer.style.display = '';
+  if (mapSection) mapSection.style.display = '';
+  if (dailyUpdatesPanel) dailyUpdatesPanel.style.display = '';
+  const tabContainer = document.querySelector('.tab-container');
+  if (tabContainer) tabContainer.style.display = '';
+  const mapFilter = document.getElementById('projectFilters');
+  if (mapFilter) mapFilter.style.display = '';
+  if (assignmentSection) assignmentSection.style.display = 'none';
+  if (projectAnalyzerWrapper) projectAnalyzerWrapper.style.display = 'none';
+}
+
+function showProjectAnalyzer() {
+  if (!projectAnalyzerWrapper) return;
+  cleanupSubcontractorsState();
+  if (columnsContainer) columnsContainer.style.display = 'none';
+  if (mapSection) mapSection.style.display = 'none';
+  const tabContainer = document.querySelector('.tab-container');
+  if (tabContainer) tabContainer.style.display = 'none';
+  const mapFilter = document.getElementById('projectFilters');
+  if (mapFilter) mapFilter.style.display = 'none';
+  if (assignmentSection) assignmentSection.style.display = 'none';
+  if (dailyUpdatesPanel) dailyUpdatesPanel.style.display = isMobileView() ? 'none' : '';
+  projectAnalyzerWrapper.style.display = 'block';
+  projectAnalyzerWrapper.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // Trigger BRRR calculator render on-demand
+  if (typeof window.brrrCalculate === 'function') window.brrrCalculate();
+}
+
+// Hook up sidebar nav click for Project Analyzer
+if (navProjectAnalyzer) {
+  navProjectAnalyzer.addEventListener('click', (e) => {
+    e.preventDefault();
+    showProjectAnalyzer();
+  });
+}
+
+// Add Back to Dashboard button to Project Analyzer section if not present
+if (projectAnalyzerWrapper && !document.getElementById('backToDashboardAnalyzer')) {
+  const backBtn = document.createElement('button');
+  backBtn.id = 'backToDashboardAnalyzer';
+  backBtn.textContent = '\u2190 Back to Dashboard';
+  backBtn.style.cssText = 'margin-bottom:18px;margin-top:8px;padding:7px 18px;font-size:1rem;border-radius:7px;background:#3282b8;color:#fff;border:none;cursor:pointer;font-weight:600;box-shadow:0 2px 8px rgba(37,99,235,0.08);';
+  projectAnalyzerWrapper.insertBefore(backBtn, projectAnalyzerWrapper.firstChild);
+  backBtn.addEventListener('click', () => {
+    showDashboardFromAnySection();
+  });
+}
 
 // Add Back to Dashboard button to assignments section if not present
 if (assignmentSection && !document.getElementById('backToDashboardAssignments')) {
@@ -2982,22 +3049,7 @@ if (assignmentSection && !document.getElementById('backToDashboardAssignments'))
   backBtn.style.cssText = 'margin-bottom:18px;margin-top:8px;padding:7px 18px;font-size:1rem;border-radius:7px;background:#3282b8;color:#fff;border:none;cursor:pointer;font-weight:600;box-shadow:0 2px 8px rgba(37,99,235,0.08);';
   assignmentSection.insertBefore(backBtn, assignmentSection.firstChild);
   backBtn.addEventListener('click', () => {
-    // Restore dashboard sections
-    if (columnsContainer) columnsContainer.style.display = '';
-    if (mapSection) mapSection.style.display = '';
-    if (dailyUpdatesPanel) dailyUpdatesPanel.style.display = '';
-    const tabContainer = document.querySelector('.tab-container');
-    if (tabContainer) tabContainer.style.display = '';
-    const mapFilter = document.getElementById('projectFilters');
-    if (mapFilter) mapFilter.style.display = '';
-    if (assignmentSection) assignmentSection.style.display = 'none';
-    // Also hide the subcontractors section and remove its back button if present
-    const subcontractorsSection = document.getElementById('subcontractors-section');
-    if (subcontractorsSection) {
-      subcontractorsSection.style.display = 'none';
-      const subBtn = document.getElementById('backToDashboardSubcontractors');
-      if (subBtn) subBtn.remove();
-    }
+    showDashboardFromAnySection();
   });
 }
 
@@ -3012,19 +3064,12 @@ document.getElementById('open-assignment-section').addEventListener('click', (e)
 
 // Optionally, add a way to go back to dashboard (e.g., clicking "Home" or another tab)
 document.querySelectorAll('.sidebar nav ul li a').forEach(link => {
-    if (link.id !== 'open-assignment-section') {
+    if (link.id !== 'open-assignment-section' && link.id !== 'nav-project-analyzer'
+        && !link.hasAttribute('data-financials-section')
+        && !(link.getAttribute('onclick') || '').includes('openSubcontractorsModal')) {
       link.addEventListener('click', () => {
-        // Show dashboard columns and other main sections
-        if (columnsContainer) columnsContainer.style.display = '';
-        if (mapSection) mapSection.style.display = '';
-        if (dailyUpdatesPanel) dailyUpdatesPanel.style.display = '';
-        // Show project tabs and map filter tab
-        const tabContainer = document.querySelector('.tab-container');
-        if (tabContainer) tabContainer.style.display = '';
-        const mapFilter = document.getElementById('projectFilters');
-        if (mapFilter) mapFilter.style.display = '';
-        // Hide assignments
-        if (assignmentSection) assignmentSection.style.display = 'none';
+        // Show dashboard columns and other main sections and hide secondary sections
+        showDashboardFromAnySection();
       });
     }
 });
@@ -3585,8 +3630,7 @@ window.onclick = function(event) {
   }
 };
 
-// Load assignments on page load
-document.addEventListener('DOMContentLoaded', loadAssignments);
+// Assignments are loaded on-demand when the section is opened (showAssignmentsSection)
 
 
 
@@ -4272,13 +4316,14 @@ function setActiveToolbarIcon() {
 document.addEventListener('DOMContentLoaded', setActiveToolbarIcon);
 
 function openAddMenu() {
-      const existingModal = document.getElementById('mobileAddModal');
+  const existingModal = document.getElementById('mobileAddModal');
   if (existingModal && existingModal.style.display === 'flex') {
     closeMobileAddMenu();
     return;
   }
 
   closeMobileMenu();
+
   let addModal = document.getElementById('mobileAddModal');
   if (!addModal) {
     addModal = document.createElement('div');
@@ -4302,7 +4347,7 @@ function openAddMenu() {
           position: absolute; top: 16px; right: 22px; font-size: 2rem; color: #2563eb; cursor: pointer; font-weight: bold; opacity: 0.85; transition: color 0.2s;
         ">&times;</span>
         <h3 style="margin-bottom:18px; color:#2563eb; font-size:1.18rem;">Quick Add</h3>
-         <div style="display: flex; flex-direction: column; gap: 16px;">
+        <div style="display: flex; flex-direction: column; gap: 16px;">
           <a href="createquote.html" class="toolbar-icon menu-link"><i class="fas fa-file-invoice-dollar"></i> <span>New Quote</span></a>
           <a href="#" class="toolbar-icon menu-link" onclick="closeMobileAddMenu(); openNewProjectModal(); return false;"><i class="fas fa-tasks"></i> <span>New Job</span></a>
           <a href="#" class="toolbar-icon menu-link" onclick="closeMobileAddMenu(); openNewClientModal(); return false;"><i class="fas fa-user-plus"></i> <span>New Client</span></a>
@@ -4356,9 +4401,9 @@ function openAddMenu() {
 }
 
 function navigateToDailyUpdates() {
-      closeMobileToolbarOverlays();
+  closeMobileToolbarOverlays();
   setMobileToolbarState('toolbar-daily');
-    
+
   const dailyUpdatesPanelEl = document.getElementById('daily-updates-panel');
   if (dailyUpdatesPanelEl) {
     dailyUpdatesPanelEl.style.display = '';
@@ -4428,13 +4473,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
 // --- Mobile "More" Toolbar Menu ---
 function openMobileMenu() {
-      const existingModal = document.getElementById('mobileMenuModal');
+  const existingModal = document.getElementById('mobileMenuModal');
   if (existingModal && existingModal.style.display === 'flex') {
     closeMobileMenu();
     return;
   }
 
   closeMobileAddMenu();
+
   let menuModal = document.getElementById('mobileMenuModal');
   if (!menuModal) {
     menuModal = document.createElement('div');
@@ -4444,7 +4490,7 @@ function openMobileMenu() {
       <div class="mobile-menu-content">
         <h3 class="mobile-menu-title">Menu</h3>
         <div class="mobile-menu-links">
-          <a href="home.html" class="toolbar-icon menu-link"><i class="fas fa-home"></i> <span>Home</span></a>
+          <a href="index.html" class="toolbar-icon menu-link"><i class="fas fa-home"></i> <span>Home</span></a>
           <a href="#projects-column" class="toolbar-icon menu-link"><i class="fas fa-tasks"></i> <span>Projects</span></a>
           <a href="files.html" class="toolbar-icon menu-link"><i class="fas fa-folder-open"></i> <span>Files</span></a>
           <a href="clients.html" class="toolbar-icon menu-link"><i class="fas fa-list-alt"></i> <span>Clients</span></a>
@@ -4525,7 +4571,7 @@ function openMobileMenu() {
     if (openCustomReportMobile) {
       openCustomReportMobile.onclick = async function(e) {
         e.preventDefault();
-       closeMobileMenu();
+        closeMobileMenu();
         await openCustomReportModalLogic();
       };
     }
@@ -4543,24 +4589,22 @@ function openMobileMenu() {
     if (dailyUpdatesLink) {
       dailyUpdatesLink.addEventListener('click', (e) => {
         e.preventDefault();
-       closeMobileMenu();
+        closeMobileMenu();
         navigateToDailyUpdates();
       });
     }
 
     menuModal.querySelectorAll('.mobile-menu-links a').forEach(link => {
       link.addEventListener('click', () => {
-       closeMobileMenu();
+        closeMobileMenu();
       });
     });
   }
-    
+
   menuModal.style.display = 'flex';
-    
   document.body.classList.add('mobile-toolbar-modal-open');
   setMobileToolbarState('toolbar-more');
 }
-
 
 
 
@@ -4571,7 +4615,7 @@ async function fetchAllMaintenanceNotifications() {
         const res = await fetch(`/api/properties/maintenance`);
         if (!res.ok) return [];
         const requests = await res.json();
-        console.log('Maintenance requests from API:', requests); // <--- Add this line
+       
         // Only show pending or new requests
         return requests.filter(r => r.status === 'pending' || r.status === 'new');
     } catch (err) {
@@ -4585,6 +4629,7 @@ async function updateMaintenanceNotificationBar() {
     const requests = await fetchAllMaintenanceNotifications();
     renderMaintenanceNotifDropdown(requests);
 }
+
 
 function openPhotoFullView(srcOrArray, startIdx = 0) {
   let photos = [];
@@ -4986,6 +5031,7 @@ document.addEventListener('DOMContentLoaded', () => {
   updateApplicationNotificationBar();
   setInterval(updateApplicationNotificationBar, 2 * 60 * 1000);
 });
+
 
 
 async function handleMaintenanceRequestClick(requestId, projectId, unitNumber) {
