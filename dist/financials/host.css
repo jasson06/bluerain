@@ -72,6 +72,24 @@
 .sidebar-flyout a:focus-visible,
 .sidebar-flyout a.active { background: var(--secondary-color); }
 .sidebar-flyout a i { width: 16px; text-align: center; }
+.mobile-menu-group summary {
+  list-style: none;
+}
+.mobile-menu-group summary::-webkit-details-marker { display: none; }
+.mobile-menu-group summary::after {
+  content: "\f078";
+  font-family: "Font Awesome 5 Free";
+  font-weight: 900;
+  margin-left: auto;
+  margin-right: 14px;
+  transition: transform 0.18s;
+}
+.mobile-menu-group[open] summary::after { transform: rotate(180deg); }
+.mobile-menu-submenu {
+  margin-left: 24px;
+  border-left: 2px solid #e0e7ef;
+  padding-left: 8px;
+}
 @media (min-width: 1025px) {
   .main-content.home-financials-active {
     margin-right: 0;

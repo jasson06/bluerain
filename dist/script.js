@@ -4251,7 +4251,10 @@ function closeMobileAddMenu() {
 
 function closeMobileMenu() {
   const menuModal = document.getElementById('mobileMenuModal');
-  if (menuModal) menuModal.style.display = 'none';
+  if (menuModal) {
+    menuModal.style.display = 'none';
+    menuModal.querySelectorAll('details').forEach(group => { group.open = false; });
+  }
   document.body.classList.remove('mobile-toolbar-modal-open');
   setActiveToolbarIcon();
 }
@@ -4331,8 +4334,8 @@ function openAddMenu() {
         <h3 style="margin-bottom:18px; color:#2563eb; font-size:1.18rem;">Quick Add</h3>
         <div style="display: flex; flex-direction: column; gap: 16px;">
           <a href="createquote.html" class="toolbar-icon menu-link"><i class="fas fa-file-invoice-dollar"></i> <span>New Quote</span></a>
-          <a href="#" class="toolbar-icon menu-link" onclick="closeMobileAddMenu(); openNewProjectModal(); return false;"><i class="fas fa-tasks"></i> <span>New Job</span></a>
-          <a href="#" class="toolbar-icon menu-link" onclick="closeMobileAddMenu(); openNewClientModal(); return false;"><i class="fas fa-user-plus"></i> <span>New Client</span></a>
+          <a href="#" class="toolbar-icon menu-link" onclick="closeMobileAddMenu(); showDashboardFromAnySection(); openNewProjectModal(); return false;"><i class="fas fa-tasks"></i> <span>New Job</span></a>
+          <a href="#" class="toolbar-icon menu-link" onclick="closeMobileAddMenu(); showDashboardFromAnySection(); openNewClientModal(); return false;"><i class="fas fa-user-plus"></i> <span>New Client</span></a>
         </div>
       </div>
       <style>
@@ -4384,6 +4387,7 @@ function openAddMenu() {
 
 function navigateToDailyUpdates() {
   closeMobileToolbarOverlays();
+  window.closeHomeFinancials?.();
   setMobileToolbarState('toolbar-daily');
 
   const dailyUpdatesPanelEl = document.getElementById('daily-updates-panel');
@@ -4416,8 +4420,17 @@ function navigateToDailyUpdates() {
   }
 }
 
-// Attach event to Add icon
+// Attach toolbar events
 document.addEventListener('DOMContentLoaded', function() {
+  const toolbarHome = document.getElementById('toolbar-home');
+  if (toolbarHome) {
+    toolbarHome.addEventListener('click', function(e) {
+      e.preventDefault();
+      closeMobileToolbarOverlays();
+      showDashboardFromAnySection();
+      setMobileToolbarState('toolbar-home');
+    });
+  }
   const toolbarAdd = document.getElementById('toolbar-add');
   if (toolbarAdd) {
     toolbarAdd.addEventListener('click', function(e) {
@@ -4472,7 +4485,15 @@ function openMobileMenu() {
       <div class="mobile-menu-content">
         <h3 class="mobile-menu-title">Menu</h3>
         <div class="mobile-menu-links">
-          <a href="index.html" class="toolbar-icon menu-link"><i class="fas fa-home"></i> <span>Home</span></a>
+          <a href="index.html" class="toolbar-icon menu-link"><i class="fas fa-home"></i> <span>Bluerain</span></a>
+          <details class="mobile-menu-group">
+            <summary class="menu-link"><i class="fas fa-plus"></i> <span>Create New</span></summary>
+            <div class="mobile-menu-submenu">
+              <a href="#" class="menu-link" onclick="showDashboardFromAnySection(); openNewClientModal(); return false;"><i class="fas fa-user-plus"></i> <span>Add Client</span></a>
+              <a href="#" class="menu-link" onclick="showDashboardFromAnySection(); openNewProjectModal(); return false;"><i class="fas fa-folder-plus"></i> <span>Add New Project</span></a>
+              <a href="createquote.html" class="menu-link"><i class="fas fa-file-invoice-dollar"></i> <span>Create Quote</span></a>
+            </div>
+          </details>
           <a href="#projects-column" class="toolbar-icon menu-link"><i class="fas fa-tasks"></i> <span>Projects</span></a>
           <a href="files.html" class="toolbar-icon menu-link"><i class="fas fa-folder-open"></i> <span>Files</span></a>
           <a href="clients.html" class="toolbar-icon menu-link"><i class="fas fa-list-alt"></i> <span>Clients</span></a>
@@ -4481,7 +4502,14 @@ function openMobileMenu() {
           <a href="#" class="toolbar-icon menu-link" data-action="assignments"><i class="fas fa-clipboard-check"></i> <span>Assignments</span></a>
           <a href="#" onclick="openSubcontractorsModal();return false;" class="toolbar-icon menu-link"><i class="fas fa-users-cog"></i> <span>Subcontractors</span></a>
           <a href="property-management.html" class="toolbar-icon menu-link"><i class="fas fa-building"></i> <span>Rental Management</span></a>
-          <a href="project-financials.html" class="toolbar-icon menu-link"><i class="fas fa-dollar-sign"></i> <span>Project Financials</span></a>
+          <details class="mobile-menu-group">
+            <summary class="menu-link"><i class="fas fa-briefcase"></i> <span>Job Financials</span></summary>
+            <div class="mobile-menu-submenu">
+              <a href="#" class="menu-link" data-financials-section="jobs"><i class="fas fa-briefcase"></i> <span>Jobs</span></a>
+              <a href="#" class="menu-link" data-financials-section="bills"><i class="fas fa-file-invoice-dollar"></i> <span>Bills</span></a>
+              <a href="#" class="menu-link" data-financials-section="expenses"><i class="fas fa-receipt"></i> <span>Expenses</span></a>
+            </div>
+          </details>
           <a href="selection-Board.html" class="toolbar-icon menu-link"><i class="fas fa-list-alt"></i> <span>Selection Boards</span></a>
           <a href="#" id="openCustomReportMobile" class="toolbar-icon menu-link"><i class="fas fa-chart-line"></i> <span>Reports</span></a>
           <a href="#" class="toolbar-icon menu-link"><i class="fas fa-calendar-alt"></i> <span>Schedule</span></a>
@@ -4578,6 +4606,7 @@ function openMobileMenu() {
 
     menuModal.querySelectorAll('.mobile-menu-links a').forEach(link => {
       link.addEventListener('click', () => {
+        if (!link.hasAttribute('data-financials-section')) window.closeHomeFinancials?.();
         closeMobileMenu();
       });
     });

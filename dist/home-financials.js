@@ -121,6 +121,12 @@ menu.addEventListener('click', event => {
     menuToggle.focus();
   }
 });
+document.addEventListener('click', event => {
+  const link = event.target.closest('#mobileMenuModal a[data-financials-section]');
+  if (!link) return;
+  event.preventDefault();
+  openHomeFinancials(link.dataset.financialsSection);
+});
 createMenu.addEventListener('click', event => {
   if (event.target.closest('a')) {
     window.showDashboardFromAnySection();
