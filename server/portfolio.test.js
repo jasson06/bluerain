@@ -1,0 +1,168 @@
+'use strict';
+
+const createFlow = require('./flows/portfolio');
+const pagination = require('./pagination');
+
+class Query {
+  constructor(values) { this.values = values; this.limitValue = Infinity; this.skipValue = 0; }
+  sort(sort) { this.sortValue = sort; return this; }
+  skip(skip) { this.skipValue = skip; return this; }
+  limit(limit) { this.limitValue = Number(limit) || Infinity; return this; }
+  populate(populate) { this.populateValue = populate; return this; }
+  lean() { return Promise.resolve(this.values.slice(this.skipValue, this.skipValue + this.limitValue)); }
+}
+
+function model(values) {
+  return {
+    find: jest.fn(() => new Query(values)),
+    countDocuments: jest.fn(async () => values.length),
+    aggregate: jest.fn(async () => [])
+  };
+}
+
+function response() {
+  return {
+    code: 200,
+    status(code) { this.code = code; return this; },
+    json(payload) { this.payload = payload; return this; }
+  };
+}
+
+function contextWithData() {
+  const property = { _id:'property-1', name:'North House', type:'Multifamily', status:'Active', propertyProfile:{ managementFeeRate:0, vacancyLossRate:0 } };
+  const units = [
+    { _id:'unit-1', projectId:'property-1', number:'1', status:'occupied', rent:1000 },
+    { _id:'unit-2', projectId:'property-1', number:'2', status:'vacant', rent:900 }
+  ];
+  const tenants = [{
+    _id:'tenant-1', projectId:'property-1', unitId:'unit-1', name:'Ada Tenant', email:'ada@example.com',
+    phone:'555-0100', leaseStatus:'active', leaseStart:new Date('2026-01-01'), leaseEnd:new Date('2027-01-01'),
+    baseRent:1000
+  }];
+  const payment = { _id:'payment-1', projectId:'property-1', tenantId:'tenant-1', unitId:'unit-1',
+    applyTo:'rent', amount:1000, date:new Date('2026-05-02'), postingStatus:'posted', periodMonth:'2026-05' };
+  return {
+    app: { get: jest.fn() },
+    mongoose: { Types: { ObjectId: { isValid: value => /^[a-f0-9-]{8,24}$/i.test(String(value)) } } },
+    Project: model([property]), Unit: model(units), Tenant: model(tenants), Payment: model([payment]),
+    MaintenanceRequest: model([]), MaintenanceSchedule: model([]), PortfolioTask: model([]),
+    PropertyExpense: model([]), QuickBooksConnection: model([]),
+    computeTenantPostedMonthlyRent: tenant => Number(tenant.baseRent) || 0,
+    computeExpectedRentForMonth: tenant => Number(tenant.baseRent) || 0
+  };
+}
+
+test('portfolio flow registers every backward-compatible route without eager model access', () => {
+  const routes = [];
+  const context = new Proxy({ app: { get: (path, handler) => routes.push([path, handler]) } }, {
+    get(target, key) { if (key in target) return target[key]; throw new Error(`eager access: ${String(key)}`); }
+  });
+  const flow = createFlow(context);
+  flow.register_portfolio_routes();
+  expect(routes.map(route => route[0])).toEqual([
+    '/api/portfolio/summary', '/api/portfolio/properties', '/api/portfolio/tenants',
+    '/api/portfolio/units', '/api/portfolio/maintenance', '/api/portfolio/applications', '/api/portfolio/rent',
+    '/api/portfolio/upcoming', '/api/portfolio/search'
+  ]);
+});
+
+test('shared pagination caps limits and adds a stable id tie-breaker', () => {
+  expect(pagination.parsePagination({ page:'-2', limit:'500' })).toEqual({ page:1, limit:50, skip:0 });
+  expect(pagination.parseSort({ sort:'name', order:'desc' }, { name:'name' }, 'name')).toEqual({ name:-1, _id:1 });
+  expect(pagination.parseSort({ sort:'-name' }, { name:'name' }, 'name')).toEqual({ name:-1, _id:1 });
+});
+
+test('property records include table metrics and attention score with pagination metadata', async () => {
+  const context = contextWithData();
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/properties')[1];
+  const res = response();
+  await handler({ query:{ from:'2026-05-01', to:'2026-06-01', page:'1', limit:'5' } }, res);
+  expect(res.code).toBe(200);
+  expect(res.payload.pagination).toMatchObject({ page:1, limit:5, total:1, totalPages:1 });
+  expect(res.payload.records[0]).toMatchObject({
+    _id:'property-1', units:2, occupied:1, vacant:1, rentRoll:1000,
+    expectedRent:1000, rentCollected:1000, rentOutstanding:0, attentionScore:10
+  });
+});
+
+test('portfolio summary preserves overview-style financial totals', async () => {
+  const context = contextWithData();
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/summary')[1];
+  const res = response();
+  await handler({ query:{ from:'2026-05-01', to:'2026-06-01' } }, res);
+  expect(res.code).toBe(200);
+  expect(res.payload).toMatchObject({
+    properties:1, totalUnits:2, occupied:1, expectedRent:1000,
+    rentCollected:1000, operatingExpenses:0, estimatedNOI:1000
+  });
+  expect(res.payload.summary.rentCollected).toBe(1000);
+  expect(res.payload.financials.estimatedNOI).toBe(1000);
+});
+
+test('tenant detail paginates populated references and never returns more than max limit', async () => {
+  const context = contextWithData();
+  context.Tenant = model(Array.from({ length:80 }, (_, index) => ({
+    _id:`tenant-${index}`, name:`Tenant ${index}`, projectId:'property-1', unitId:'unit-1', leaseStatus:'active'
+  })));
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/tenants')[1];
+  const res = response();
+  await handler({ query:{ page:'2', limit:'100', sort:'-name' } }, res);
+  expect(res.payload.pagination).toMatchObject({ page:2, limit:50, total:80, totalPages:2, hasPrevPage:true });
+  expect(res.payload.records).toHaveLength(30);
+  const query = context.Tenant.find.mock.results[0].value;
+  expect(query.populateValue).toEqual(expect.arrayContaining([
+    expect.objectContaining({ path:'projectId' }), expect.objectContaining({ path:'unitId' })
+  ]));
+});
+
+test('maintenance current filter includes pending requests but not unrelated recurring statuses', async () => {
+  const context = contextWithData();
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/maintenance')[1];
+  const res = response();
+  await handler({ query: { kind: 'request', status: 'in-progress', limit: '15' } }, res);
+  expect(context.MaintenanceRequest.find).toHaveBeenCalledWith({
+    status: { $in: ['in-progress', 'pending'] }
+  });
+});
+
+test('recurring maintenance keeps its own pending status filter', async () => {
+  const context = contextWithData();
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/maintenance')[1];
+  const res = response();
+  await handler({ query: { kind: 'recurring', status: 'pending', limit: '15' } }, res);
+  expect(context.MaintenanceSchedule.find).toHaveBeenCalledWith({
+    status: { $in: ['pending'] }
+  });
+});
+
+test('rent records use ledger semantics and return a paginated balance', async () => {
+  const context = contextWithData();
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/rent')[1];
+  const res = response();
+  await handler({ query:{ month:'2026-05', limit:'10' } }, res);
+  expect(res.payload.records[0]).toMatchObject({
+    _id:'tenant-1', month:'2026-05', expectedRent:1000, paid:1000,
+    outstanding:0, rentStatus:'paid'
+  });
+  expect(res.payload.pagination).toMatchObject({ page:1, limit:10, total:1 });
+});
+
+test('upcoming records combine populated lease and maintenance events', async () => {
+  const context = contextWithData();
+  const tomorrow = new Date(Date.now() + 86400000);
+  context.Tenant = model([{ ...contextWithData().Tenant.find().values[0], leaseEnd:tomorrow }]);
+  context.MaintenanceSchedule = model([{ _id:'schedule-1', projectId:'property-1', unitId:'unit-1', title:'Inspection',
+    nextScheduledDate:tomorrow, status:'pending' }]);
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/upcoming')[1];
+  const res = response();
+  await handler({ query:{ days:'30', limit:'10' } }, res);
+  expect(res.payload.records.map(record => record.type)).toEqual(['lease-expiring','maintenance']);
+  expect(res.payload.pagination.total).toBe(2);
+});

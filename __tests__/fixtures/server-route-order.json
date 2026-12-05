@@ -735,6 +735,51 @@
     "handlers": 1
   },
   {
+    "method": "get",
+    "url": "/api/portfolio/summary",
+    "handlers": 1
+  },
+  {
+    "method": "get",
+    "url": "/api/portfolio/properties",
+    "handlers": 1
+  },
+  {
+    "method": "get",
+    "url": "/api/portfolio/tenants",
+    "handlers": 1
+  },
+  {
+    "method": "get",
+    "url": "/api/portfolio/units",
+    "handlers": 1
+  },
+  {
+    "method": "get",
+    "url": "/api/portfolio/maintenance",
+    "handlers": 1
+  },
+  {
+    "method": "get",
+    "url": "/api/portfolio/applications",
+    "handlers": 1
+  },
+  {
+    "method": "get",
+    "url": "/api/portfolio/rent",
+    "handlers": 1
+  },
+  {
+    "method": "get",
+    "url": "/api/portfolio/upcoming",
+    "handlers": 1
+  },
+  {
+    "method": "get",
+    "url": "/api/portfolio/search",
+    "handlers": 1
+  },
+  {
     "method": "post",
     "url": "/api/properties/:id/units",
     "handlers": 1
@@ -1217,6 +1262,11 @@
   {
     "method": "put",
     "url": "/api/properties/:propertyId/expenses/mappings",
+    "handlers": 2
+  },
+  {
+    "method": "get",
+    "url": "/api/properties/:propertyId/expenses",
     "handlers": 2
   },
   {

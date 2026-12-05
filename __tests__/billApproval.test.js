@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const readFinancialsSource = require('./helpers/readFinancialsSource');
 
 const linked = () => ({ projectId: 'p1', estimateId: 'e1', itemId: 'i1', total: 25 });
 
@@ -30,7 +31,7 @@ Payment Method
 11/24/2026 Charged $185.68`;
 
 test('Home Depot Customer Receipt fields use net line totals and the value-first job without loyalty balances', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const context = setupOcrAssignments([], []);
   vm.runInContext(html.slice(html.indexOf('function parseReceiptCurrency('), html.indexOf('function extractLowesOrderDetailsItems(')), context);
   vm.runInContext(html.slice(html.indexOf('function detectReceiptDate('), html.indexOf('function getReceiptPdfPageText(')), context);
@@ -51,7 +52,7 @@ test('Home Depot Customer Receipt fields use net line totals and the value-first
 });
 
 function setupOcrAssignments(projects, estimates) {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const sandbox = vm.createContext({
     fetchAllProjects: jest.fn().mockResolvedValue(projects),
     fetch: jest.fn().mockResolvedValue({ ok: true, json: async () => ({ estimates }) })
@@ -61,7 +62,7 @@ function setupOcrAssignments(projects, estimates) {
 }
 
 function setupReceiptParsing() {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const context = setupOcrAssignments([], []);
   context.console = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
   context.window = {};
@@ -185,7 +186,7 @@ Total Billed $57.24`, {
 
 describe.each(['upload', 'inbox'])('%s PDF page extraction', flow => {
   test.each(['short scanned page', 'short digital page with empty OCR'])('retains a %s after the first page', async mode => {
-    const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+    const html = readFinancialsSource();
     const context = setupReceiptParsing();
     const firstPageText = 'Receipt items from the first PDF page with enough digital text to skip OCR.';
     const secondPageText = 'Primer $12.00';
@@ -332,7 +333,7 @@ test('OCR defaults unmatched assigned jobs to Material, without overriding ambig
 });
 
 test('choosing a job with no matching items selects Material and saves it without synthetic ObjectIds', async () => {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const context = setupOcrAssignments([], []);
   const inputs = {
     '.expense-project-select': { value: 'p1' },
@@ -362,7 +363,7 @@ test('choosing a job with no matching items selects Material and saves it withou
 });
 
 test('reopening a Material expense does not inherit another line’s estimate allocation', async () => {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const expense = { _id: 'receipt', projectId: 'p1', item: { itemId: 'walls', estimateId: 'e1' }, lineItems: [
     { projectId: 'p1', itemId: 'walls', estimateId: 'e1', amount: 10 },
     { projectId: 'p1', allocation: 'material', description: 'Water', amount: 5 },
@@ -380,7 +381,7 @@ test('reopening a Material expense does not inherit another line’s estimate al
 });
 
 test('choosing a job fills the related line item from the OCR description and keeps a preset selection', async () => {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const context = setupOcrAssignments([], [{
     _id: 'e1', projectId: 'p1', title: 'Remodel estimate', lineItems: [{ category: 'Painting', items: [
       { _id: 'inside', name: 'Paint interior walls', costCode: '09-I' },
@@ -440,7 +441,7 @@ test('nested saved estimates resolve actual item IDs, completed scopes, title co
 });
 
 test('two related estimate items remain unassigned and both are offered with their descriptions', async () => {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const context = setupOcrAssignments([], [{
     _id: 'main-estimate', projectId: 'selected-project', title: 'Main estimate',
     lineItems: [{ category: 'Interior Overall', items: [
@@ -472,7 +473,7 @@ test('two related estimate items remain unassigned and both are offered with the
 });
 
 test('opening a row picker closes other row suggestions without changing their selections', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const previous = { dataset: { open: 'true' }, style: { display: 'block' } };
   const current = { dataset: { open: 'true' }, style: { display: 'block' } };
   const context = vm.createContext({
@@ -487,7 +488,7 @@ test('opening a row picker closes other row suggestions without changing their s
 });
 
 test('the line item search uses related matches by default and can toggle the filter to search all items', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   function element() {
     return {
       children: [], events: {},
@@ -550,7 +551,7 @@ test('the line item search uses related matches by default and can toggle the fi
 });
 
 test('bulk line item picker collapses estimates, searches formatted descriptions, and preserves selection', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   function element(tag) {
     return {
       tag, children: [], events: {},
@@ -615,7 +616,7 @@ test('bulk line item picker collapses estimates, searches formatted descriptions
 });
 
 test('clearing a line item removes its selection and search but preserves the receipt description and related filter', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const inputs = {
     '.expense-lineitem-picker-input': { value: 'Interior paint' },
     '.expense-lineitem-select': { value: 'walls' },
@@ -642,7 +643,7 @@ test('clearing a line item removes its selection and search but preserves the re
 });
 
 function setupMissingInfoBadge(fetch, visibleMissingTab = false) {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const badge = { textContent: 'Missing Info (2)' };
   const search = { value: 'vendor:Acme' };
   const cache = { '/api/expenses/missing-info': {}, '/api/expenses': {}, '/api/invoices': {} };
@@ -691,7 +692,7 @@ test('saving a grouped receipt refreshes the Missing Info label without resettin
 });
 
 test.each(['saveMultiExpenses', 'updateReceiptGroup'])('%s preserves explicit draft and approval actions', async functionName => {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const inputs = {
     'expense-edit-id': { value: 'receipt-1' },
     'expense-modal-mode': { value: 'review' }
@@ -764,7 +765,7 @@ test.each([
   [{ _id: 'receipt-1' }, ''],
   [null, 'File saved - OCR needs manual review']
 ])('shows the saved file while OCR is running and reports the save result', async (savedReceipt, finalStatus) => {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const status = { textContent: 'File saved', parentElement: { hidden: false } };
   const receipt = { _id: 'receipt-1', source: 'imap', status: 'missing info', receiptPath: '/uploads/receipt.pdf' };
   let finishScan;
@@ -801,7 +802,7 @@ test.each([
 });
 
 function setupTable(invoices, tab = 'waiting') {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const boxes = invoices.map(invoice => ({ getAttribute: () => invoice._id }));
   const tbody = {
     innerHTML: '',
@@ -887,7 +888,7 @@ test('bulk payment skips stale or ineligible bills and continues after errors', 
 });
 
 test('Paid tab refresh preserves Paid filtering and does not offer re-approval', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const content = {};
   const context = vm.createContext({
     document: {
@@ -915,7 +916,7 @@ test('Paid tab refresh preserves Paid filtering and does not offer re-approval',
 });
 
 function setupDetail(status) {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const saveBtn = {};
   const approveBtn = {};
   const elements = {
@@ -1023,7 +1024,7 @@ test('rejecting an incomplete bill is not blocked by the approval guard', async 
 });
 
 function setupProjectDisplay() {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const context = vm.createContext({});
   vm.runInContext(
     html.slice(html.indexOf('function formatCompactProjectDisplay('), html.indexOf('function deriveInvoiceReviewUnitCost(')),
@@ -1033,7 +1034,7 @@ function setupProjectDisplay() {
 }
 
 function setupHoverCards(overrides = {}) {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const context = vm.createContext({ setTimeout, clearTimeout, ...overrides });
   vm.runInContext(
     html.slice(html.indexOf('function getInvoiceLineAssignments('), html.indexOf('function syncInvoiceReadyStatus(')),
@@ -1075,7 +1076,7 @@ test('expense hover cards support legacy linked items, project fallback, and emp
 });
 
 test('Material is a valid expense allocation in costs and display but never bypasses bill approval requirements', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const context = setupHoverCards();
   vm.runInContext(html.slice(html.indexOf('function getExpenseLineAssignments('), html.indexOf('function collectReceiptModalLineItems(')), context);
   const expense = { projectId: 'p1', status: 'pending_review', lineItems: [
@@ -1091,7 +1092,7 @@ test('Material is a valid expense allocation in costs and display but never bypa
 });
 
 test('job cost breakdown keeps Material expenses scoped to their assigned project', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const context = vm.createContext({ projectId: 'p1' });
   vm.runInContext(
     html.slice(html.indexOf('function getExpenseLineAssignments('), html.indexOf('function collectReceiptModalLineItems(')) +
@@ -1261,7 +1262,7 @@ test('API cannot bypass the line item linkage requirement by marking a bill Paid
 });
 
 test('both project cost calculations retain paid bills without counting drafts', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../dist/project-financials.html'), 'utf8');
+  const html = readFinancialsSource();
   const calculationBlocks = [
     html.slice(html.indexOf('// 1. Bills'), html.indexOf('// 2. Expenses')),
     html.slice(html.indexOf('// Sum costs to date from approved and paid invoices'), html.indexOf('// Sum assigned expense line items'))

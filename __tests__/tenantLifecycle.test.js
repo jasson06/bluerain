@@ -271,11 +271,16 @@ describe('property overview separates lease collections from cash', () => {
     expect(data.formerTenants.tenants.find(row=>row.tenantId==='legacy')).toMatchObject({balance:null,needsReview:true});
   });
   test('future months are scheduled and zero-rent leases have no charge', async () => {
-    const data = await overview('2026-11-01','2026-12-01',[{...baseTenant(),_id:'zero',baseRent:0,waterFee:0}]);
-    expect(data.expectedPayments.find(row=>row.tenantId==='tenant-a').status).toBe('scheduled');
-    expect(data.expectedPayments.find(row=>row.tenantId==='zero').status).toBe('no-charge');
-    expect(data.expectedPayments.reduce((sum,row)=>sum+row.expected,0)).toBe(data.summary.expectedRent);
-    expect(data.expectedPayments.reduce((sum,row)=>sum+row.outstanding,0)).toBe(data.summary.rentOutstanding);
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-01T12:00:00Z'));
+    try {
+      const data = await overview('2026-11-01','2026-12-01',[{...baseTenant(),_id:'zero',baseRent:0,waterFee:0}]);
+      expect(data.expectedPayments.find(row=>row.tenantId==='tenant-a').status).toBe('scheduled');
+      expect(data.expectedPayments.find(row=>row.tenantId==='zero').status).toBe('no-charge');
+      expect(data.expectedPayments.reduce((sum,row)=>sum+row.expected,0)).toBe(data.summary.expectedRent);
+      expect(data.expectedPayments.reduce((sum,row)=>sum+row.outstanding,0)).toBe(data.summary.rentOutstanding);
+    } finally {
+      jest.useRealTimers();
+    }
   });
   test.each([
     ['America/Chicago','2026-10-01T05:00:00Z','2026-11-01T05:00:00Z',['2026-10']],

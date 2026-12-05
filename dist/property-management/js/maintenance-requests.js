@@ -124,16 +124,16 @@ function getPortfolioMaintenanceFilterState(type = state.portfolioMaintenanceTyp
     if (!state.portfolioMaintenanceFilters) {
         state.portfolioMaintenanceFilters = {
             request: { status: 'in-progress' },
-            recurring: { status: 'in-progress' }
+            recurring: { status: 'pending' }
         };
     }
     if (!state.portfolioMaintenanceFilters[key]) {
-        state.portfolioMaintenanceFilters[key] = { status: 'in-progress' };
+        state.portfolioMaintenanceFilters[key] = { status: key === 'recurring' ? 'pending' : 'in-progress' };
     }
     return state.portfolioMaintenanceFilters[key];
 }
 
-function presetPortfolioMaintenanceStatusFilters(requestStatus = 'in-progress', recurringStatus = 'in-progress') {
+function presetPortfolioMaintenanceStatusFilters(requestStatus = 'in-progress', recurringStatus = 'pending') {
     getPortfolioMaintenanceFilterState('request').status = requestStatus;
     getPortfolioMaintenanceFilterState('recurring').status = recurringStatus;
 }
@@ -170,7 +170,7 @@ function renderPortfolioMaintenanceWorkspaceFilter(filterElement, items, type = 
         ? ['in-progress', 'pending', 'completed']
         : ['in-progress', 'completed', 'closed'];
     const orderedStatuses = [
-        ...preferredStatuses.filter(value => statuses.includes(value)),
+        ...preferredStatuses,
         ...statuses.filter(value => !preferredStatuses.includes(value)).sort()
     ];
     if (filterState.status && !orderedStatuses.includes(filterState.status)) {

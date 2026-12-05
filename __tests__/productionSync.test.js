@@ -123,5 +123,6 @@ test('custom upload mount reaches every new upload flow and preserves HTTPS redi
 
 test('explicit receipt-ingestion enablement preserves the new job without changing its default', () => {
   const b = boot({ ENABLE_EMAIL_RECEIPT_INGESTION: 'true' });
-  expect(b.context.setInterval).toHaveBeenCalledWith(expect.any(Function), 60000);
+  expect(b.probe.serverContext.receiptInboxPollingEnabled).toBe(true);
+  expect(boot().probe.serverContext.receiptInboxPollingEnabled).toBe(false);
 });

@@ -1,0 +1,412 @@
+// Server-paginated portfolio loading. This script runs after the existing
+// portfolio renderers so it can replace only their data-loading behavior.
+(function installPortfolioPagination() {
+    if (typeof state === 'undefined') return;
+
+    const legacyRenderOverview = renderPortfolioOverview;
+    const legacyRenderExecutive = renderPortfolioExecutiveDashboard;
+    const legacyRenderWorkspace = renderUnifiedPortfolioWorkspace;
+    const pagedModes = new Set(['properties', 'tenants', 'maintenance', 'applications', 'rent', 'vacant', 'upcoming']);
+    const cacheTtl = 30 * 1000;
+    let workspaceRequest = 0;
+
+    function portfolioRangeParams() {
+        const range = getPortfolioExecutiveRange();
+        return { from: range.from, to: range.to, timeZone: range.timeZone };
+    }
+
+    function portfolioQuery(mode) {
+        const filter = document.getElementById('portfolioWorkspaceFilter')?.value || 'all';
+        const property = document.getElementById('portfolioExecutiveProperty')?.value || 'all';
+        const search = document.getElementById('portfolioComparisonSearch')?.value || '';
+        const sort = document.getElementById('portfolioComparisonSort')?.value || 'attention';
+        const query = {
+            page: state.portfolioComparisonPage || 1,
+            limit: state.portfolioRowsPerPage || 15,
+            search,
+            filter,
+            sort
+        };
+        if (property !== 'all') query.propertyId = property;
+        if (mode === 'vacant') query.filter = (state.portfolioUnitType || 'all') === 'vacant' ? 'vacant' : filter;
+        if (mode === 'maintenance') {
+            query.kind = state.portfolioMaintenanceType || 'request';
+            const selectedStatus = filter === 'all'
+                ? ''
+                : filter || state.portfolioMaintenanceFilters?.[query.kind]?.status;
+            query.status = selectedStatus === 'in-progress' && query.kind === 'request'
+                ? 'pending,in-progress'
+                : selectedStatus;
+        }
+        if (mode === 'applications') query.kind = state.portfolioApplicationType || 'application';
+        if (mode === 'upcoming') query.days = document.getElementById('portfolioUpcomingPeriod')?.value || 60;
+        if (mode === 'rent') query.month = state.portfolioRentMonth || '';
+        return Object.fromEntries(Object.entries(query).filter(([, value]) => value !== '' && value !== null));
+    }
+
+    function endpointFor(mode) {
+        if (mode === 'vacant') return '/api/portfolio/units';
+        return `/api/portfolio/${mode}`;
+    }
+
+    async function loadPortfolioPage(mode, force = false) {
+        const query = portfolioQuery(mode);
+        const endpoint = endpointFor(mode);
+        const params = new URLSearchParams({ ...portfolioRangeParams(), ...query });
+        const key = `${endpoint}?${params.toString()}`;
+        const cached = state.portfolioPageCache[key];
+        if (!force && cached && Date.now() - cached.savedAt < cacheTtl) return cached.data;
+
+        state.portfolioPageRequests = state.portfolioPageRequests || {};
+        if (!state.portfolioPageRequests[key]) {
+            state.portfolioPageRequests[key] = fetch(key, { headers: { Accept: 'application/json' } })
+                .then(response => {
+                    if (!response.ok) return response.json().then(error => { throw new Error(error.message || 'Unable to load portfolio records'); });
+                    return response.json();
+                })
+                .finally(() => { delete state.portfolioPageRequests[key]; });
+        }
+        const data = await state.portfolioPageRequests[key];
+        state.portfolioPageCache[key] = { data, savedAt: Date.now() };
+        return data;
+    }
+
+    function normalizePropertyRow(record) {
+        const property = record.property || record;
+        return {
+            ...record,
+            property,
+            expected: Number(record.expectedRent || 0),
+            collected: Number(record.rentCollected || 0),
+            outstanding: Number(record.rentOutstanding || 0),
+            expenses: Number(record.operatingExpenses || 0),
+            noi: Number(record.estimatedNOI || 0),
+            collection: Number(record.collectionRate || 0),
+            occupancy: Number(record.occupancyRate || 0),
+            maintenance: Number(record.openMaintenance || 0),
+            delinquent: Number(record.delinquent || 0),
+            qbConnected: Boolean(record.quickBooksConnected),
+            attention: Number(record.attentionScore || 0),
+            overviewAvailable: true
+        };
+    }
+
+    function renderPagination(data) {
+        const pager = document.getElementById('portfolioComparisonPagination');
+        if (!pager) return;
+        const paging = data.pagination || { page: 1, limit: 15, total: 0, totalPages: 0 };
+        state.portfolioComparisonPage = paging.page;
+        const previousDisabled = !paging.hasPrevPage;
+        const nextDisabled = !paging.hasNextPage;
+        pager.innerHTML = `<label class="portfolio-page-size">Rows per page <select id="portfolioPageSize" class="pm-page-size" aria-label="Rows per page">${[10, 15, 25, 50].map(limit => `<option value="${limit}" ${limit === paging.limit ? 'selected' : ''}>${limit}</option>`).join('')}</select></label><button type="button" ${previousDisabled ? 'disabled' : ''} data-portfolio-page-step="-1" aria-label="Previous page"><i class="fas fa-chevron-left"></i></button><span class="task-meta" aria-live="polite">Page ${paging.page} of ${Math.max(1, paging.totalPages)} · ${paging.total} records</span><button type="button" ${nextDisabled ? 'disabled' : ''} data-portfolio-page-step="1" aria-label="Next page"><i class="fas fa-chevron-right"></i></button>`;
+    }
+
+    function renderPropertyRows(data) {
+        const root = document.getElementById('portfolioComparisonTable');
+        if (!root) return;
+        const records = (data.records || []).map(normalizePropertyRow);
+        state.portfolioComparisonRows = records;
+        state.portfolioComparisonMasterRows = records;
+        state.portfolioPageData.properties = data;
+        root.innerHTML = records.length ? `<table class="portfolio-performance-table"><thead><tr><th>Property</th><th>Units</th><th>Occupancy</th><th>Rent roll</th><th>Collected</th><th>Outstanding</th><th>Expenses</th><th>NOI</th><th>Maintenance</th><th>QuickBooks</th><th>Health</th><th></th></tr></thead><tbody>${records.map(row => {
+            const property = row.property;
+            const health = row.attention < 3 ? 'good' : row.attention < 8 ? 'warn' : 'danger';
+            return `<tr data-portfolio-property-id="${property._id}" tabindex="0" style="cursor:pointer" onclick="selectProperty('${property._id}')"><td><strong>${escapeHtml(property.name || 'Property')}</strong><div class="task-meta">${row.tenants} active tenants</div></td><td>${row.units}</td><td>${row.occupancy.toFixed(1)}%</td><td>${portfolioMoney(row.expected)}</td><td>${portfolioMoney(row.collected)}<div class="task-meta">${row.collection.toFixed(1)}%</div></td><td>${portfolioMoney(row.outstanding)}</td><td>${portfolioMoney(row.expenses)}</td><td>${portfolioMoney(row.noi)}</td><td>${row.maintenance}</td><td><span class="portfolio-health ${row.qbConnected ? 'good' : 'warn'}">${row.qbConnected ? 'Connected' : 'Local only'}</span></td><td><span class="portfolio-health ${health}">${health === 'good' ? 'Healthy' : health === 'warn' ? 'Watch' : 'Attention'}</span></td><td><button class="overview-row-action" onclick="event.stopPropagation();openPortfolioPropertySnapshot('${property._id}')">Detail</button></td></tr>`;
+        }).join('')}</tbody></table>` : '<div class="empty-compact">No properties match the current filters.</div>';
+        renderPagination(data);
+    }
+
+    function recordReference(record, key) {
+        return record?.[key] && typeof record[key] === 'object' ? record[key] : null;
+    }
+
+    function renderDetailRows(mode, data) {
+        const root = document.getElementById('portfolioComparisonTable');
+        if (!root) return;
+        const records = data.records || [];
+        state.portfolioPageData[mode] = data;
+        let columns = [];
+        let rows = [];
+        if (mode === 'tenants') {
+            state.allTenants = records;
+            columns = ['Tenant', 'Property', 'Unit', 'Status', 'Lease start', 'Lease end', 'Rent', ''];
+            rows = records.map(tenant => {
+                const property = recordReference(tenant, 'projectId');
+                const unit = recordReference(tenant, 'unitId');
+                return [`<span class="portfolio-record-primary">${escapeHtml(tenant.name || 'Unnamed tenant')}</span><div class="portfolio-record-secondary">${escapeHtml(tenant.email || tenant.phone || 'No contact')}</div>`, escapeHtml(property?.name || '—'), escapeHtml(unit?.number || '—'), portfolioStatus(tenant.leaseStatus), portfolioDate(tenant.leaseStart), portfolioDate(tenant.leaseEnd), portfolioMoney(tenant.baseRent), `<button class="overview-row-action" onclick="openPortfolioRecordDrawer('tenant','${tenant._id}')">Open</button>`];
+            });
+        } else if (mode === 'vacant') {
+            state.allUnits = records;
+            columns = ['Unit', 'Property', 'Status', 'Tenant', 'Rent', 'Equipment', 'Condition', ''];
+            rows = records.map(unit => {
+                const property = recordReference(unit, 'projectId');
+                const tenant = recordReference(unit, 'tenant');
+                return [`<span class="portfolio-record-primary">Unit ${escapeHtml(unit.number || '—')}</span>`, escapeHtml(property?.name || '—'), portfolioStatus(unit.status), escapeHtml(tenant?.name || '—'), portfolioMoney(unit.rent), `${(unit.equipment || []).length} items`, escapeHtml(unit.profile?.condition || 'Not rated'), `<button class="overview-row-action" onclick="openPortfolioRecordDrawer('unit','${unit._id}')">Open</button>`];
+            });
+        } else if (mode === 'maintenance') {
+            if ((state.portfolioMaintenanceType || 'request') === 'recurring') state.portfolioRecurringMaintenance = records;
+            else state.portfolioMaintenance = records;
+            columns = ['Maintenance', 'Property', 'Unit', 'Status', 'Priority', 'Scheduled', 'Vendor', ''];
+            rows = records.map(item => [`<span class="portfolio-record-primary">${escapeHtml(item.title || 'Maintenance request')}</span><div class="portfolio-record-secondary">${escapeHtml(item.description || '')}</div>`, escapeHtml(item.projectId?.name || portfolioPropertyName(portfolioPropertyId(item))), escapeHtml(item.unitId?.number || '—'), portfolioStatus(item.status), escapeHtml(item.priority || '—'), portfolioDate(item.scheduledFor || item.createdAt), escapeHtml(item.assignedVendor?.name || '—'), `<button class="overview-row-action" onclick="openPortfolioRecordDrawer('maintenance','${item._id}')">Open</button>`]);
+        } else if (mode === 'applications') {
+            const isInvite = (state.portfolioApplicationType || 'application') === 'invite';
+            state[isInvite ? 'invites' : 'applications'] = records;
+            columns = ['Applicant / Invitee', 'Type', 'Property', 'Unit', 'Status', 'Sent / Submitted', 'Last opened', ''];
+            rows = records.map(record => [
+                `<span class="portfolio-record-primary">${escapeHtml(record.name || (isInvite ? 'Invitee' : 'Applicant'))}</span><div class="portfolio-record-secondary">${escapeHtml(record.email || '')}</div>`,
+                isInvite ? 'Invite' : 'Application',
+                escapeHtml(record.propertyName || '—'),
+                escapeHtml(record.unitNumber || record.unit || '—'),
+                portfolioStatus(record.status || (isInvite ? 'sent' : 'pending')),
+                portfolioDate(record.sentAt || record.submitted || record.createdAt),
+                isInvite && record.openedAt ? portfolioDate(record.openedAt) : 'Never',
+                `<button class="overview-row-action" onclick="openPortfolioRecordDrawer('${isInvite ? 'invite' : 'application'}','${record._id}')">Open</button>`
+            ]);
+        } else if (mode === 'rent') {
+            state.portfolioTenantsWithBalance = records.map(record => ({
+                tenant: record.tenant || record,
+                expectedMonthly: Number(record.expectedRent || 0),
+                paidThisMonth: Number(record.paidThisMonth || 0),
+                remainingRent: Number(record.remainingRent || 0),
+                outOfLease: record.status === 'not-due'
+            }));
+            columns = ['Tenant', 'Property', 'Unit', 'Expected', 'Collected', 'Remaining', 'Status', ''];
+            rows = records.map(record => {
+                const tenant = record.tenant || record;
+                return [`<span class="portfolio-record-primary">${escapeHtml(tenant.name || 'Tenant')}</span>`, escapeHtml(tenant.projectId?.name || '—'), escapeHtml(tenant.unitId?.number || '—'), portfolioMoney(record.expectedRent), portfolioMoney(record.paidThisMonth), portfolioMoney(record.remainingRent), portfolioStatus(record.status), `<button class="overview-row-action" onclick="openPortfolioTenantLedger('${tenant._id}')">Ledger</button>`];
+            });
+        } else if (mode === 'upcoming') {
+            columns = ['Event', 'Type', 'Property', 'Date', 'Status', ''];
+            rows = records.map(record => {
+                const primary = record.type === 'lease-expiring' ? `Lease expires · ${record.tenant?.name || 'Tenant'}` : record.type === 'move-in' ? `Move-in · ${record.tenant?.name || 'Tenant'}` : record.title || 'Scheduled maintenance';
+                return [`<span class="portfolio-record-primary">${escapeHtml(primary)}</span>`, portfolioStatus(record.type), escapeHtml(record.property?.name || '—'), portfolioDate(record.date), portfolioStatus(record.status), `<button class="overview-row-action" onclick="setPortfolioWorkspaceMode('maintenance')">Open</button>`];
+            });
+        }
+        root.innerHTML = rows.length ? `<table class="portfolio-performance-table"><thead><tr>${columns.map(column => `<th>${column}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<div class="empty-compact">No records match the current portfolio filters.</div>';
+        renderPagination(data);
+    }
+
+    function configureWorkspace(mode, resetFilter) {
+        const title = document.getElementById('portfolioWorkspaceTitle');
+        const summary = document.getElementById('portfolioWorkspaceSummary');
+        const filter = document.getElementById('portfolioWorkspaceFilter');
+        const definitions = {
+            properties: ['Properties', 'Compare portfolio health and open the property that needs attention.', [['all', 'All properties'], ['healthy', 'Healthy'], ['watch', 'Watch'], ['attention', 'Needs attention']]],
+            tenants: ['All tenants', 'Tenant records across the portfolio.', [['all', 'All tenants'], ['active', 'Active'], ['pending', 'Pending'], ['expired', 'Expired'], ['terminated', 'Terminated']]],
+            maintenance: ['Maintenance', 'Current maintenance activity across the portfolio.', [['all', 'All statuses'], ['pending', 'Pending'], ['in-progress', 'In progress'], ['completed', 'Completed']]],
+            applications: [(state.portfolioApplicationType || 'application') === 'invite' ? 'Invitations' : 'Applications', 'Application and invitation records across the portfolio.', [['all', 'All statuses'], ['pending', 'Pending'], ['approved', 'Approved'], ['sent', 'Sent'], ['opened', 'Opened'], ['expired', 'Expired']]],
+            rent: ['Coming rent', 'Expected charges, payments, and balances for the selected page.', [['all', 'All rent'], ['paid', 'Paid'], ['partial', 'Partially paid'], ['unpaid', 'Unpaid']]],
+            vacant: ['Units & vacancies', 'Unit records across the portfolio.', [['all', 'All units'], ['vacant', 'Vacant'], ['occupied', 'Occupied'], ['maintenance', 'Maintenance']]],
+            upcoming: ['Upcoming events', 'Lease, move-in, and maintenance events.', [['all', 'All events'], ['lease-expiring', 'Lease expirations'], ['move-in', 'Move-ins'], ['maintenance', 'Maintenance']]]
+        };
+        const definition = definitions[mode];
+        if (definition) {
+            if (title) title.textContent = definition[0];
+            if (summary) summary.textContent = definition[1];
+            if (filter && resetFilter) {
+                filter.innerHTML = definition[2].map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
+                if (mode === 'maintenance') filter.value = state.portfolioMaintenanceFilters?.[state.portfolioMaintenanceType || 'request']?.status || 'all';
+            }
+            if (mode === 'maintenance' && filter) {
+                const kind = state.portfolioMaintenanceType || 'request';
+                if (state.portfolioMaintenanceRenderedFilterType !== kind) {
+                    filter.value = state.portfolioMaintenanceFilters?.[kind]?.status || 'all';
+                    state.portfolioMaintenanceRenderedFilterType = kind;
+                }
+            }
+        }
+        const typeToggle = document.getElementById('portfolioWorkspaceTypeToggle');
+        if (typeToggle) {
+            typeToggle.hidden = !['applications', 'maintenance'].includes(mode);
+            typeToggle.innerHTML = mode === 'applications'
+                ? `<button class="${(state.portfolioApplicationType || 'application') === 'application' ? 'active' : ''}" data-workspace-type="application">Applications</button><button class="${state.portfolioApplicationType === 'invite' ? 'active' : ''}" data-workspace-type="invite">Invites</button>`
+                : mode === 'maintenance'
+                    ? `<button class="${(state.portfolioMaintenanceType || 'request') === 'request' ? 'active' : ''}" data-workspace-type="request">Requests</button><button class="${state.portfolioMaintenanceType === 'recurring' ? 'active' : ''}" data-workspace-type="recurring">Recurring</button>`
+                    : '';
+        }
+        document.querySelectorAll('[data-portfolio-view]').forEach(button => button.classList.toggle('active', button.dataset.portfolioView === mode));
+        const sort = document.getElementById('portfolioComparisonSort');
+        if (sort) sort.style.display = mode === 'properties' ? '' : 'none';
+    }
+
+    async function renderServerWorkspace(resetFilter = true) {
+        const mode = state.portfolioWorkspaceMode || 'properties';
+        if (!pagedModes.has(mode)) return legacyRenderWorkspace(resetFilter);
+        configureWorkspace(mode, resetFilter);
+        const root = document.getElementById('portfolioComparisonTable');
+        const request = ++workspaceRequest;
+        if (root) root.innerHTML = '<div class="portfolio-table-loader"><i class="fas fa-circle-notch fa-spin"></i><span>Loading portfolio records…</span></div>';
+        try {
+            const data = await loadPortfolioPage(mode);
+            if (request !== workspaceRequest || state.portfolioWorkspaceMode !== mode) return;
+            if (mode === 'properties') renderPropertyRows(data);
+            else if (mode === 'maintenance') {
+                const records = data.records || [];
+                state.portfolioPageData.maintenance = data;
+                if ((state.portfolioMaintenanceType || 'request') === 'recurring') state.portfolioRecurringMaintenance = records;
+                else state.portfolioMaintenance = records;
+                const serverPage = state.portfolioComparisonPage;
+                state.portfolioComparisonPage = 1;
+                legacyRenderWorkspace(false);
+                state.portfolioComparisonPage = serverPage;
+                renderPagination(data);
+            } else renderDetailRows(mode, data);
+            addPortfolioPageSizeToPagination();
+        } catch (error) {
+            if (request !== workspaceRequest) return;
+            console.error('Portfolio page error:', error);
+            if (root) root.innerHTML = `<div class="empty-compact">${escapeHtml(error.message)} <button class="btn-secondary" onclick="renderUnifiedPortfolioWorkspace(false)">Retry</button></div>`;
+        }
+
+    }
+
+    async function loadAllPortfolioPropertyRows() {
+        const records = [];
+        const query = portfolioQuery('properties');
+        for (let page = 1; page <= 100; page++) {
+            const params = new URLSearchParams({ ...portfolioRangeParams(), ...query, page, limit: 50 });
+            const response = await fetch(`/api/portfolio/properties?${params}`);
+            if (!response.ok) throw new Error('Unable to load portfolio graphics data');
+            const data = await response.json();
+            records.push(...(data.records || []).map(normalizePropertyRow));
+            if (!data.pagination?.hasNextPage) break;
+        }
+        return records;
+    }
+
+    function summaryCards(summary) {
+        const money = portfolioMoney;
+        const collection = Number(summary.collectionRate || 0);
+        return [
+            ['properties', 'fa-city', 'Properties', summary.properties || 0, `${summary.quickBooksConnected || 0} QuickBooks connected`, 'good'],
+            ['vacant', 'fa-building-user', 'Occupancy', `${Number(summary.occupancyRate || 0).toFixed(1)}%`, `${summary.occupied || 0} occupied · ${summary.vacant || 0} vacant`, summary.occupancyRate >= 85 ? 'good' : 'warn'],
+            ['rent', 'fa-sack-dollar', 'Rent roll', money(summary.expectedRent), getPortfolioExecutiveRange().label, ''],
+            ['rent', 'fa-money-bill-trend-up', 'Collected', money(summary.rentCollected), `${collection.toFixed(1)}% collection rate`, collection >= 85 ? 'good' : 'warn'],
+            ['rent', 'fa-triangle-exclamation', 'Outstanding', money(summary.rentOutstanding), `${summary.delinquentTenants || 0} delinquent tenants`, summary.rentOutstanding ? 'danger' : 'good'],
+            ['properties', 'fa-receipt', 'Operating expenses', money(summary.operatingExpenses), getPortfolioExecutiveRange().label, ''],
+            ['properties', 'fa-chart-line', 'Estimated NOI', money(summary.estimatedNOI), 'Income less operating expenses', summary.estimatedNOI >= 0 ? 'good' : 'danger'],
+            ['maintenance', 'fa-screwdriver-wrench', 'Open maintenance', summary.openMaintenance || 0, `${summary.urgentMaintenance || 0} urgent`, summary.openMaintenance ? 'warn' : 'good'],
+            ['leases', 'fa-file-contract', 'Lease events', (summary.expiringLeases90 || 0) + (summary.upcomingMoveIns60 || 0), 'Upcoming 60–90 days', ''],
+            ['vacant', 'fa-door-open', 'Total units', summary.units || 0, `${summary.vacant || 0} currently vacant`, ''],
+            ['tenants', 'fa-users', 'Active tenants', summary.activeTenants || 0, 'Across all properties', ''],
+            ['properties', 'fa-link', 'QuickBooks', `${summary.quickBooksConnected || 0}/${summary.properties || 0}`, 'Connected properties', summary.quickBooksConnected === summary.properties ? 'good' : 'warn']
+        ];
+    }
+
+    function renderSummary(summary) {
+        const root = document.getElementById('portfolioExecutiveKpis');
+        if (!root) return;
+        root.innerHTML = summaryCards(summary).map(card => `<article class="portfolio-executive-card" data-portfolio-drill="${card[0]}" tabindex="0"><span class="portfolio-executive-icon"><i class="fas ${card[1]}"></i></span><div class="portfolio-executive-label">${card[2]}</div><div class="portfolio-executive-value">${card[3]}</div><div class="portfolio-executive-trend ${card[5]}">${card[4]}</div></article>`).join('');
+        document.getElementById('portfolioExpiringLeasesCount')?.replaceChildren(String((summary.expiringLeases90 || 0) + (summary.upcomingMoveIns60 || 0)));
+        document.getElementById('portfolioTenantsCount')?.replaceChildren(String(summary.activeTenants || 0));
+        document.getElementById('portfolioOpenMaintenanceCount')?.replaceChildren(String(summary.openMaintenance || 0));
+        document.getElementById('portfolioVacantUnitsCount')?.replaceChildren(String(summary.vacant || 0));
+        document.getElementById('portfolioOpenRentAmount')?.replaceChildren(portfolioMoney(summary.rentOutstanding));
+        document.getElementById('portfolioApplicationsCount')?.replaceChildren(String(summary.pendingApplications || 0));
+        document.getElementById('portfolioApplicationsSummary')?.replaceChildren(`${summary.pendingApplications || 0} pending applications · ${summary.pendingInvites || 0} active invites`);
+        document.getElementById('portfolioTotalRentSummary')?.replaceChildren(`Estimated rent roll: ${portfolioMoney(summary.expectedRent)}`);
+        const collection = Number(summary.collectionRate || 0);
+        document.getElementById('portfolioRentCollectedSummary')?.replaceChildren(`Collected ${collection.toFixed(1)}% of expected rent`);
+        const bar = document.getElementById('portfolioOccupancyBar');
+        if (bar) bar.style.width = `${Math.max(0, Math.min(100, summary.occupancyRate || 0))}%`;
+        const range = getPortfolioExecutiveRange();
+        const meta = document.getElementById('portfolioExecutiveMeta');
+        if (meta) meta.textContent = `${summary.properties || 0} properties · ${range.label} · Updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    }
+
+    async function loadPortfolioSummary(force = false) {
+        const params = new URLSearchParams(portfolioRangeParams());
+        const key = `/api/portfolio/summary?${params}`;
+        const cached = state.portfolioPageCache[key];
+        if (!force && cached && Date.now() - cached.savedAt < cacheTtl) return cached.data;
+        const response = await fetch(key);
+        if (!response.ok) throw new Error('Unable to load portfolio summary');
+        const data = await response.json();
+        state.portfolioPageCache[key] = { data, savedAt: Date.now() };
+        return data;
+    }
+
+    renderPortfolioOverview = async function renderServerPortfolioOverview() {
+        setupPortfolioExecutiveControls();
+        setPortfolioInitialLoadingState();
+        try {
+            const [summary, properties] = await Promise.all([loadPortfolioSummary(), loadPortfolioPage('properties')]);
+            state.portfolioSummary = summary.summary || summary;
+            renderSummary(state.portfolioSummary);
+            state.portfolioOverviewLoaded = true;
+            if ((state.portfolioWorkspaceMode || 'properties') === 'properties') renderPropertyRows(properties);
+            clearPortfolioLocalLoaders();
+        } catch (error) {
+            console.error('Unable to render portfolio overview:', error);
+            showNotification(error.message, 'error');
+            return legacyRenderOverview();
+        }
+    };
+
+    renderPortfolioExecutiveDashboard = async function renderPaginatedExecutiveDashboard() {
+        await renderServerWorkspace(true);
+    };
+
+    renderUnifiedPortfolioWorkspace = async function renderPaginatedPortfolioWorkspace(resetFilter = true) {
+        const mode = state.portfolioWorkspaceMode || 'properties';
+        if (mode === 'graphics') {
+            try {
+                const rows = await loadAllPortfolioPropertyRows();
+                state.portfolioComparisonMasterRows = rows;
+                state.portfolioComparisonRows = rows;
+                legacyRenderWorkspace(resetFilter);
+            } catch (error) {
+                console.error('Portfolio graphics error:', error);
+                const root = document.getElementById('portfolioComparisonTable');
+                if (root) root.innerHTML = `<div class="empty-compact">${escapeHtml(error.message)} <button class="btn-secondary" onclick="renderUnifiedPortfolioWorkspace(false)">Retry</button></div>`;
+            }
+            return;
+        }
+        if (!pagedModes.has(mode)) {
+            legacyRenderWorkspace(resetFilter);
+            syncPortfolioComparisonAction?.(mode);
+            return;
+        }
+        await renderServerWorkspace(resetFilter);
+        syncPortfolioComparisonAction?.(mode);
+    };
+
+    const legacyGlobalSearch = renderGlobalSearchResults;
+    let searchRequest = 0;
+    renderGlobalSearchResults = async function renderServerGlobalSearchResults() {
+        const input = document.getElementById('globalSearchInput');
+        if (!input) return;
+        const query = input.value.trim();
+        if (query.length < 2) return legacyGlobalSearch();
+        const request = ++searchRequest;
+        const box = ensureGlobalSearchResultsBox();
+        box.innerHTML = '<div class="global-search-empty">Searching…</div>';
+        showGlobalSearchResults(true);
+        try {
+            const response = await fetch(`/api/portfolio/search?${new URLSearchParams({ search: query, limit: 8 })}`);
+            if (!response.ok) throw new Error('Search failed');
+            const data = await response.json();
+            if (request !== searchRequest || input.value.trim() !== query) return;
+            const matches = data.records || [];
+            box.innerHTML = matches.length ? matches.map(match => `<div class="global-search-item" data-kind="${escapeHtml(match.kind || '')}" data-id="${escapeHtml(match.id || '')}" data-prop="${escapeHtml(match.propId || '')}"><div class="global-search-main"><span class="global-search-type">${escapeHtml(match.type || '')}</span><span>${escapeHtml(match.title || '')}</span></div>${match.subtitle ? `<div class="global-search-sub">${escapeHtml(match.subtitle)}</div>` : ''}</div>`).join('') : '<div class="global-search-empty">No matches found</div>';
+        } catch (error) {
+            console.error('Portfolio search error:', error);
+            if (request === searchRequest) {
+                box.innerHTML = '<div class="global-search-empty">Search is unavailable. Try again.</div>';
+            }
+        }
+    };
+
+    document.getElementById('portfolioComparisonPagination')?.addEventListener('click', event => {
+        const button = event.target.closest('[data-portfolio-page-step]');
+        if (!button) return;
+        state.portfolioComparisonPage = Math.max(1, Number(state.portfolioComparisonPage || 1) + Number(button.dataset.portfolioPageStep));
+        renderUnifiedPortfolioWorkspace(false);
+    });
+
+    document.getElementById('portfolioExecutiveRefresh')?.addEventListener('click', async () => {
+        state.portfolioPageCache = {};
+        state.portfolioOverviewLoaded = false;
+        await renderPortfolioOverview();
+    }, true);
+})();

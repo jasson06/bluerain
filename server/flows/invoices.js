@@ -420,6 +420,28 @@ serverContext.app.patch('/api/invoices/:id', async (req, res) => {
     updateFields.total = subtotal + (Number(updateFields.tax) || 0);
   }
   try {
+    const existingQuery = serverContext.Invoice.findById(id);
+    existingInvoice = typeof existingQuery?.lean === 'function' ? await existingQuery.lean() : await existingQuery;
+    if (!existingInvoice) return res.status(404).json({ message: 'Invoice not found' });
+
+    const requestedStatus = String(updateFields.status || '').trim();
+    const existingStatus = String(existingInvoice.status || '').trim();
+    const candidateLines = (0, serverContext.normalizeInvoiceLineItems)(updateFields.lineItems || existingInvoice.lineItems || [])
+      .map(line => ({ ...line, projectId: line.projectId || existingInvoice.projectId || updateFields.projectId }));
+    if (['Approved', 'Paid'].includes(requestedStatus)
+        && !(0, serverContext.invoiceLineItemsReadyForApproval)(candidateLines)) {
+      return res.status(400).json({
+        code: 'INVOICE_LINE_ITEMS_UNLINKED',
+        message: 'Link every line item to a project, estimate, and estimate item before approving or paying this bill.'
+      });
+    }
+    if (existingStatus === 'Paid' && requestedStatus === 'Approved') {
+      return res.status(400).json({ code: 'INVOICE_ALREADY_PAID', message: 'Paid bills cannot return to Approved.' });
+    }
+    if (requestedStatus === 'Paid' && !['Approved', 'Paid'].includes(existingStatus)) {
+      return res.status(400).json({ code: 'INVOICE_NOT_APPROVED', message: 'Approve this bill before marking it Paid.' });
+    }
+
     const updated = await serverContext.Invoice.findByIdAndUpdate(id, updateFields, { new: true });
     if (!updated) return res.status(404).json({ message: "Invoice not found" });
 

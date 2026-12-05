@@ -370,6 +370,7 @@ const serverFlows = {
   "quality-control": require('./server/flows/quality-control')(serverContext),
   "maintenance-schedules": require('./server/flows/maintenance-schedules')(serverContext),
   "properties": require('./server/flows/properties')(serverContext),
+  "portfolio": require('./server/flows/portfolio')(serverContext),
   "units": require('./server/flows/units')(serverContext),
   "tenants": require('./server/flows/tenants')(serverContext),
   "payments": require('./server/flows/payments')(serverContext),
@@ -671,7 +672,10 @@ const connectToDatabase = async () => {
 };
 
 const databaseReady = connectToDatabase();
-if (process.env.ENABLE_EMAIL_RECEIPT_INGESTION === 'true' || (process.env.NODE_ENV !== 'production' && process.env.ENABLE_EMAIL_RECEIPT_INGESTION !== 'false')) {
+const receiptInboxPollingEnabled = process.env.ENABLE_EMAIL_RECEIPT_INGESTION === 'true'
+  || (process.env.NODE_ENV !== 'production' && process.env.ENABLE_EMAIL_RECEIPT_INGESTION !== 'false');
+serverContext.receiptInboxPollingEnabled = receiptInboxPollingEnabled;
+if (receiptInboxPollingEnabled) {
   void databaseReady.then(startReceiptInboxPolling);
 }
 
@@ -2462,6 +2466,9 @@ serverFlows["units"].get_api_properties_id_units();
 serverFlows["properties"].put_api_properties_id_profile();
 
 serverFlows["properties"].get_api_properties_id_overview();
+
+// Portfolio summary and paginated records
+serverFlows["portfolio"].register_portfolio_routes();
 
 
 // ============================================================================

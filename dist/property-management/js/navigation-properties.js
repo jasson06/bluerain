@@ -205,11 +205,6 @@ async function loadProperties() {
         const requestedProperty=new URLSearchParams(location.search).get('property')||localStorage.getItem('pmLastProperty');
         if(requestedProperty&&state.properties.some(property=>String(property._id)===String(requestedProperty))){await selectProperty(String(requestedProperty),{history:false,silentLoader:true});}
 
-        // Defer summary prefetching to avoid blocking first paint
-        runWhenIdle(() => {
-            loadAllUnitsAndTenants().catch(() => {});
-        });
-
         // Do not auto-select a property; default landing is portfolio overview
     } catch (error) {
         console.error('Error loading properties:', error);

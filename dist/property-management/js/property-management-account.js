@@ -83,6 +83,7 @@ async function openManagerProfileSettings(tab = 'profile') {
         if (document.getElementById('managerProfileSection').hidden) return;
         document.getElementById('managerProfileName').value = manager.name || '';
         document.getElementById('managerProfileEmail').value = manager.email || '';
+        document.querySelector('#managerPasswordForm [name="username"]').value = manager.email || '';
         localStorage.setItem('managerName', manager.name || ''); updateManagerMenuIdentity(manager.name); setPortfolioWelcomeText();
         error.textContent = ''; save.disabled = false;
     } catch (err) { error.textContent = err.message; }

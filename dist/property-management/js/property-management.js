@@ -24,6 +24,9 @@ const state = {
     portfolioOccupiedUnits: [],
     portfolioTasks: [],
     portfolioTasksModalMode: false,
+    portfolioPageData: {},
+    portfolioPageCache: {},
+    portfolioSummary: null,
     portfolioTenantView: 'list',
     payments: [],
     quickBooksPayments: [],
@@ -113,16 +116,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         await openPortfolioOverview();
     }
 
-    // Preload global data so toolbar icons are ready on first click
+    // Keep first load focused on the active portfolio page. Other datasets load
+    // when their toolbar or portfolio workspace is opened.
     runWhenIdle(() => {
-        loadApplications().catch(() => {});
-        loadInvites().catch(() => {});
         preloadGlobalMaintenanceCount().catch(() => {});
-    });
-
-    // Preload tasks, but do not auto-open the portfolio overview.
-    runWhenIdle(() => {
-        loadPortfolioTasks().catch(() => {});
     });
 
     // Click-away: deselect portfolio rent row and hide notes when clicking outside

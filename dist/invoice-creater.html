@@ -1841,13 +1841,13 @@ td:nth-child(4) {
   <script>
 
 window.onload = async () => {
-  const vendorId = localStorage.getItem("vendorId");
   const requestedInvoiceId = new URLSearchParams(window.location.search).get('invoiceId');
   const requestedInvoice = new URLSearchParams(window.location.search).get('invoiceNumber');
   if (requestedInvoiceId || requestedInvoice) {
     await openSavedInvoiceModal(requestedInvoice, requestedInvoiceId);
     return;
   }
+  const vendorId = localStorage.getItem("vendorId");
 
   if (!vendorId) {
     showToast("Missing vendor ID");
