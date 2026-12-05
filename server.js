@@ -1944,6 +1944,10 @@ const ApplicationInvite = mongoose.model('ApplicationInvite', new mongoose.Schem
   applicationUrl: { type: String },
   sentAt: { type: Date, default: Date.now },
   openedAt: { type: Date },
+  openHistory: {
+    type: [{ openedAt: { type: Date, default: Date.now } }],
+    default: []
+  },
   openCount: { type: Number, default: 0 },
   status: { type: String, enum: ['sent','opened','delivered','bounced'], default: 'sent' },
   // Chat-style internal notes timeline for invites

@@ -24,9 +24,9 @@
             page: state.portfolioComparisonPage || 1,
             limit: state.portfolioRowsPerPage || 15,
             search,
-            filter,
-            sort
+            filter
         };
+        if (mode === 'properties') query.sort = sort;
         if (property !== 'all') query.propertyId = property;
         if (mode === 'vacant') query.filter = (state.portfolioUnitType || 'all') === 'vacant' ? 'vacant' : filter;
         if (mode === 'maintenance') {
@@ -76,7 +76,7 @@
         return {
             ...record,
             property,
-            expected: Number(record.expectedRent || 0),
+            expected: Number(record.rentRoll || 0),
             collected: Number(record.rentCollected || 0),
             outstanding: Number(record.rentOutstanding || 0),
             expenses: Number(record.operatingExpenses || 0),
@@ -141,7 +141,7 @@
             rows = records.map(unit => {
                 const property = recordReference(unit, 'projectId');
                 const tenant = recordReference(unit, 'tenant');
-                return [`<span class="portfolio-record-primary">Unit ${escapeHtml(unit.number || '—')}</span>`, escapeHtml(property?.name || '—'), portfolioStatus(unit.status), escapeHtml(tenant?.name || '—'), portfolioMoney(unit.rent), `${(unit.equipment || []).length} items`, escapeHtml(unit.profile?.condition || 'Not rated'), `<button class="overview-row-action" onclick="openPortfolioRecordDrawer('unit','${unit._id}')">Open</button>`];
+                return [`<span class="portfolio-record-primary" data-unit-id="${escapeHtml(unit._id)}">Unit ${escapeHtml(unit.number || '—')}</span>`, escapeHtml(property?.name || '—'), portfolioStatus(unit.status), escapeHtml(tenant?.name || '—'), portfolioMoney(unit.rent), `${(unit.equipment || []).length} items`, escapeHtml(unit.profile?.condition || 'Not rated'), `<button class="overview-row-action" onclick="openPortfolioRecordDrawer('unit','${unit._id}')">Open</button>`];
             });
         } else if (mode === 'maintenance') {
             if ((state.portfolioMaintenanceType || 'request') === 'recurring') state.portfolioRecurringMaintenance = records;
@@ -176,13 +176,101 @@
                 return [`<span class="portfolio-record-primary">${escapeHtml(tenant.name || 'Tenant')}</span>`, escapeHtml(tenant.projectId?.name || '—'), escapeHtml(tenant.unitId?.number || '—'), portfolioMoney(record.expectedRent), portfolioMoney(record.paidThisMonth), portfolioMoney(record.remainingRent), portfolioStatus(record.status), `<button class="overview-row-action" onclick="openPortfolioTenantLedger('${tenant._id}')">Ledger</button>`];
             });
         } else if (mode === 'upcoming') {
-            columns = ['Event', 'Type', 'Property', 'Date', 'Status', ''];
+            columns = ['Event', 'Type', 'Property', 'Date', 'Status'];
+            state.portfolioUpcomingRecords = records;
             rows = records.map(record => {
                 const primary = record.type === 'lease-expiring' ? `Lease expires · ${record.tenant?.name || 'Tenant'}` : record.type === 'move-in' ? `Move-in · ${record.tenant?.name || 'Tenant'}` : record.title || 'Scheduled maintenance';
-                return [`<span class="portfolio-record-primary">${escapeHtml(primary)}</span>`, portfolioStatus(record.type), escapeHtml(record.property?.name || '—'), portfolioDate(record.date), portfolioStatus(record.status), `<button class="overview-row-action" onclick="setPortfolioWorkspaceMode('maintenance')">Open</button>`];
+                return [`<span class="portfolio-record-primary">${escapeHtml(primary)}</span>`, portfolioStatus(record.type), escapeHtml(record.property?.name || '—'), portfolioDate(record.date), portfolioStatus(record.status)];
             });
         }
+
+        window.openPortfolioUpcomingRecord = async function openPortfolioUpcomingRecord(recordId) {
+            const record = (state.portfolioUpcomingRecords || []).find(item => String(item._id) === String(recordId));
+            if (!record) {
+                showNotification('That upcoming record is no longer available. Refresh and try again.', 'error');
+                return;
+            }
+            const propertyId = String(record.propertyId || portfolioPropertyId(record.property) || '');
+            const type = String(record.type || '');
+            if (type === 'lease-expiring' || type === 'move-in') {
+                await setPortfolioUpcomingTenantFocus(record.tenant?._id);
+                return;
+            }
+            if (type === 'maintenance') {
+                const recurring = record.source === 'schedule';
+                state.portfolioMaintenanceType = recurring ? 'recurring' : 'request';
+                state.portfolioHighlightId = String(record._id || '');
+                setPortfolioWorkspaceMode('maintenance');
+                setTimeout(focusPortfolioUpcomingRecord, 100);
+                return;
+            }
+            if (type === 'availability' || type === 'equipment') {
+                state.portfolioUnitType = 'all';
+                state.portfolioHighlightId = String(record.unit?._id || record.unitId || record._id || '');
+                setPortfolioWorkspaceMode('vacant');
+                setTimeout(focusPortfolioUpcomingRecord, 100);
+                return;
+            }
+            if (type === 'task') {
+                togglePortfolioTasksDrawer(true);
+                setTimeout(focusPortfolioUpcomingRecord, 100);
+                return;
+            }
+            if (propertyId) {
+                setPortfolioWorkspaceMode('properties');
+            }
+        };
+
+        async function setPortfolioUpcomingTenantFocus(tenantId) {
+            state.portfolioHighlightId = String(tenantId || '');
+            setPortfolioWorkspaceMode('tenants');
+            setTimeout(focusPortfolioUpcomingRecord, 100);
+        }
+
+        function focusPortfolioUpcomingRecord() {
+            const id = String(state.portfolioHighlightId || '');
+            if (!id) return;
+            const selector = [
+                `[data-maint-id="${CSS.escape(id)}"]`,
+                `[data-maint-schedule-id="${CSS.escape(id)}"]`,
+                `[data-tenant-id="${CSS.escape(id)}"]`,
+                `[data-portfolio-tenant-card="${CSS.escape(id)}"]`,
+                `[data-unit-id="${CSS.escape(id)}"]`,
+                `[data-portfolio-property-id="${CSS.escape(id)}"]`,
+                `[data-task-id="${CSS.escape(id)}"]`
+            ].join(',');
+            const find = () => document.querySelector(selector);
+            const apply = () => {
+                const element = find();
+                if (!element) return false;
+                element.classList.add('maintenance-highlight');
+                element.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+                setTimeout(() => element.classList.remove('maintenance-highlight'), 2200);
+                state.portfolioHighlightId = null;
+                return true;
+            };
+            if (apply()) return;
+            let attempts = 0;
+            const timer = setInterval(() => {
+                attempts++;
+                if (apply() || attempts >= 20) clearInterval(timer);
+            }, 100);
+        }
         root.innerHTML = rows.length ? `<table class="portfolio-performance-table"><thead><tr>${columns.map(column => `<th>${column}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<div class="empty-compact">No records match the current portfolio filters.</div>';
+        if (mode === 'upcoming') {
+            root.querySelectorAll('tbody tr').forEach((row, index) => {
+                const record = records[index];
+                if (!record) return;
+                row.tabIndex = 0;
+                row.style.cursor = 'pointer';
+                row.addEventListener('click', () => openPortfolioUpcomingRecord(record._id));
+                row.addEventListener('keydown', event => {
+                    if (!['Enter', ' '].includes(event.key)) return;
+                    event.preventDefault();
+                    openPortfolioUpcomingRecord(record._id);
+                });
+            });
+        }
         renderPagination(data);
     }
 
@@ -217,12 +305,16 @@
         }
         const typeToggle = document.getElementById('portfolioWorkspaceTypeToggle');
         if (typeToggle) {
-            typeToggle.hidden = !['applications', 'maintenance'].includes(mode);
+            typeToggle.hidden = !['applications', 'maintenance', 'tenants', 'upcoming', 'vacant'].includes(mode);
             typeToggle.innerHTML = mode === 'applications'
                 ? `<button class="${(state.portfolioApplicationType || 'application') === 'application' ? 'active' : ''}" data-workspace-type="application">Applications</button><button class="${state.portfolioApplicationType === 'invite' ? 'active' : ''}" data-workspace-type="invite">Invites</button>`
                 : mode === 'maintenance'
                     ? `<button class="${(state.portfolioMaintenanceType || 'request') === 'request' ? 'active' : ''}" data-workspace-type="request">Requests</button><button class="${state.portfolioMaintenanceType === 'recurring' ? 'active' : ''}" data-workspace-type="recurring">Recurring</button>`
-                    : '';
+                    : mode === 'upcoming'
+                        ? [30, 60, 90].map(days => `<button class="${Number(document.getElementById('portfolioUpcomingPeriod')?.value || 60) === days ? 'active' : ''}" data-workspace-type="upcoming-${days}">${days} days</button>`).join('')
+                        : mode === 'vacant'
+                            ? `<button class="${(state.portfolioUnitType || 'all') === 'all' ? 'active' : ''}" data-workspace-type="unit-all"><i class="fas fa-building"></i> All units</button><button class="${state.portfolioUnitType === 'vacant' ? 'active' : ''}" data-workspace-type="unit-vacant"><i class="fas fa-door-open"></i> Vacant</button>`
+                            : '';
         }
         document.querySelectorAll('[data-portfolio-view]').forEach(button => button.classList.toggle('active', button.dataset.portfolioView === mode));
         const sort = document.getElementById('portfolioComparisonSort');
@@ -240,11 +332,43 @@
             const data = await loadPortfolioPage(mode);
             if (request !== workspaceRequest || state.portfolioWorkspaceMode !== mode) return;
             if (mode === 'properties') renderPropertyRows(data);
-            else if (mode === 'maintenance') {
+            else if (mode === 'tenants') {
+                state.allTenants = data.records || [];
+                state.portfolioPageData.tenants = data;
+                const serverPage = state.portfolioComparisonPage;
+                state.portfolioComparisonPage = 1;
+                legacyRenderWorkspace(false);
+                state.portfolioComparisonPage = serverPage;
+                renderPagination(data);
+            } else if (mode === 'rent') {
+                state.portfolioTenantsWithBalance = (data.records || []).map(record => ({
+                    tenant: record.tenant || record,
+                    expectedMonthly: Number(record.expectedRent || 0),
+                    paidThisMonth: Number(record.paidThisMonth || record.paid || 0),
+                    remainingRent: Number(record.remainingRent ?? record.outstanding ?? 0),
+                    outOfLease: record.status === 'not-due'
+                }));
+                state.portfolioPageData.rent = data;
+                const serverPage = state.portfolioComparisonPage;
+                state.portfolioComparisonPage = 1;
+                legacyRenderWorkspace(false);
+                state.portfolioComparisonPage = serverPage;
+                renderPagination(data);
+            } else if (mode === 'maintenance') {
                 const records = data.records || [];
                 state.portfolioPageData.maintenance = data;
                 if ((state.portfolioMaintenanceType || 'request') === 'recurring') state.portfolioRecurringMaintenance = records;
                 else state.portfolioMaintenance = records;
+                const serverPage = state.portfolioComparisonPage;
+                state.portfolioComparisonPage = 1;
+                legacyRenderWorkspace(false);
+                state.portfolioComparisonPage = serverPage;
+                renderPagination(data);
+            } else if (mode === 'applications') {
+                const records = data.records || [];
+                const invite = (state.portfolioApplicationType || 'application') === 'invite';
+                state[invite ? 'invites' : 'applications'] = records;
+                state.portfolioPageData.applications = data;
                 const serverPage = state.portfolioComparisonPage;
                 state.portfolioComparisonPage = 1;
                 legacyRenderWorkspace(false);
@@ -280,7 +404,7 @@
         return [
             ['properties', 'fa-city', 'Properties', summary.properties || 0, `${summary.quickBooksConnected || 0} QuickBooks connected`, 'good'],
             ['vacant', 'fa-building-user', 'Occupancy', `${Number(summary.occupancyRate || 0).toFixed(1)}%`, `${summary.occupied || 0} occupied · ${summary.vacant || 0} vacant`, summary.occupancyRate >= 85 ? 'good' : 'warn'],
-            ['rent', 'fa-sack-dollar', 'Rent roll', money(summary.expectedRent), getPortfolioExecutiveRange().label, ''],
+            ['rent', 'fa-sack-dollar', 'Rent roll', money(summary.rentRoll ?? summary.expectedRent), getPortfolioExecutiveRange().label, ''],
             ['rent', 'fa-money-bill-trend-up', 'Collected', money(summary.rentCollected), `${collection.toFixed(1)}% collection rate`, collection >= 85 ? 'good' : 'warn'],
             ['rent', 'fa-triangle-exclamation', 'Outstanding', money(summary.rentOutstanding), `${summary.delinquentTenants || 0} delinquent tenants`, summary.rentOutstanding ? 'danger' : 'good'],
             ['properties', 'fa-receipt', 'Operating expenses', money(summary.operatingExpenses), getPortfolioExecutiveRange().label, ''],

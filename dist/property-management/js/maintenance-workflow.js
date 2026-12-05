@@ -1430,11 +1430,6 @@ function rerenderPortfolioMaintenanceWorkspaceItem(itemId, source) {
     const root = document.getElementById('portfolioComparisonTable');
     if (!root) return;
 
-    if ((state.portfolioMaintenanceView || 'list') !== 'card') {
-        renderUnifiedPortfolioWorkspace(false);
-        return;
-    }
-
     const existingItem = Array.from(root.querySelectorAll('[data-maint-id][data-maint-source]')).find(element =>
         String(element.getAttribute('data-maint-id')) === String(itemId)
         && String(element.getAttribute('data-maint-source')) === String(source)
@@ -1452,9 +1447,10 @@ function rerenderPortfolioMaintenanceWorkspaceItem(itemId, source) {
         return;
     }
 
+    const isCard = (state.portfolioMaintenanceView || 'list') === 'card';
     const replacementHtml = source === 'recurring'
-        ? renderPortfolioRecurringMaintenanceCard(item)
-        : renderPortfolioMaintenanceRequestCard(item);
+        ? (isCard ? renderPortfolioRecurringMaintenanceCard(item) : renderPortfolioRecurringMaintenanceRow(item))
+        : (isCard ? renderPortfolioMaintenanceRequestCard(item) : renderPortfolioMaintenanceRequestRow(item));
     const template = document.createElement('template');
     template.innerHTML = replacementHtml.trim();
     const replacementNode = template.content.firstElementChild;

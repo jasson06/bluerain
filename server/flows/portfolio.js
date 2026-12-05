@@ -21,7 +21,37 @@ module.exports = function createFlow(serverContext) {
       error.status = 400;
       throw error;
     }
-    return { now, from, to };
+    let calendarFrom = from;
+    let calendarTo = to;
+    let calendarNow = now;
+    if (query.timeZone !== undefined) {
+      if (typeof query.timeZone !== 'string' || !query.timeZone) {
+        const error = new Error('Choose a valid portfolio time zone');
+        error.status = 400;
+        throw error;
+      }
+      let formatter;
+      try {
+        formatter = new Intl.DateTimeFormat('en-US', {
+          timeZone: query.timeZone, year: 'numeric', month: 'numeric', day: 'numeric',
+          hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23'
+        });
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        const invalid = new Error('Choose a valid portfolio time zone');
+        invalid.status = 400;
+        throw invalid;
+      }
+      const calendarDate = value => {
+        const parts = Object.fromEntries(formatter.formatToParts(value).map(part => [part.type, part.value]));
+        return new Date(Number(parts.year), Number(parts.month) - 1, Number(parts.day),
+          Number(parts.hour), Number(parts.minute), Number(parts.second), value.getUTCMilliseconds());
+      };
+      calendarFrom = calendarDate(from);
+      calendarTo = calendarDate(to);
+      calendarNow = calendarDate(now);
+    }
+    return { now, from, to, calendarFrom, calendarTo, calendarNow };
   }
 
   async function lean(query, sort = null) {
@@ -102,9 +132,8 @@ module.exports = function createFlow(serverContext) {
       const unitsById = new Map(scoped.units.map(unit => [idOf(unit), unit]));
       const activeTenants = scoped.tenants.filter(tenant => ['active', 'pending'].includes(tenant.leaseStatus || 'active'));
       const rentTenants = scoped.tenants.filter(tenant => String(tenant.leaseStatus || 'active').toLowerCase() === 'active');
-      const occupiedIds = new Set(rentTenants.map(tenant => idOf(tenant.unitId)).filter(Boolean));
       const rentRoll = rentTenants.reduce((sum, tenant) => sum + serverContext.computeTenantPostedMonthlyRent(tenant), 0);
-      const grossPotentialMonthly = rentRoll + scoped.units.reduce((sum, unit) => sum + (occupiedIds.has(idOf(unit)) ? 0 : amount(unit.rent)), 0);
+      const grossPotentialMonthly = rentRoll;
       const historicalPayments = scoped.payments.filter(payment => {
         const date = new Date(payment.date);
         return payment.postingStatus !== 'voided' && !Number.isNaN(date.getTime()) && date < range.to
@@ -112,8 +141,14 @@ module.exports = function createFlow(serverContext) {
       });
       const periodPayments = scoped.payments.filter(payment => payment.postingStatus !== 'voided' && inRange(payment.date));
       let expectedRent = 0, rentCollected = 0, rentOutstanding = 0, periodMonths = 0, grossPotentialRent = 0;
-      let cursor = new Date(range.from.getFullYear(), range.from.getMonth(), 1);
-      while (cursor < range.to) {
+      const singleMonthRange = range.to.getTime() - range.from.getTime() <= 35 * dayMs;
+      let cursor = singleMonthRange
+        ? new Date(range.calendarTo.getFullYear(), range.calendarTo.getMonth() - 1, 1)
+        : new Date(range.calendarFrom.getFullYear(), range.calendarFrom.getMonth(), 1);
+      const chargeEnd = singleMonthRange
+        ? new Date(range.calendarTo.getFullYear(), range.calendarTo.getMonth(), 1)
+        : range.calendarTo;
+      while (cursor < chargeEnd) {
         periodMonths++;
         scoped.tenants.filter(tenant => tenant.leaseStatus !== 'pending').forEach(tenant => {
           const totals = tenantLifecycle.tenantMonthTotals(tenant, cursor, historicalPayments, serverContext.computeExpectedRentForMonth);
@@ -453,8 +488,8 @@ module.exports = function createFlow(serverContext) {
       if (requestedStatus) filter.leaseStatus = { $in: listFrom(requestedStatus) };
       if (req.query.search) filter.$or = ['name','email','phone'].map(field => ({ [field]: regex(req.query.search) }));
       const result = await pagedQuery(serverContext.Tenant, filter, req, {
-        defaultSort: 'name',
-        sort: { name:'name', email:'email', status:'leaseStatus', leaseEnd:'leaseEnd', leaseStart:'leaseStart', createdAt:'createdAt' },
+        defaultSort: 'property',
+        sort: { property:'projectId', name:'name', email:'email', status:'leaseStatus', leaseEnd:'leaseEnd', leaseStart:'leaseStart', createdAt:'createdAt' },
         populate: [
           { path: 'projectId', select: 'name address status type' },
           { path: 'unitId', select: 'number floor bedrooms bathrooms sqft rent status' }
@@ -473,7 +508,20 @@ module.exports = function createFlow(serverContext) {
       if (req.query.unitId) filter._id = req.query.unitId;
       const requestedStatus = req.query.status || (req.query.filter !== 'all' ? req.query.filter : '');
       if (requestedStatus) filter.status = { $in: listFrom(requestedStatus) };
-      if (req.query.search) filter.$or = [{ number: regex(req.query.search) }];
+      if (req.query.search) {
+        const matcher = regex(req.query.search);
+        const [matchingProjects, matchingTenants] = await Promise.all([
+          lean(serverContext.Project.find({ $or: ['name', 'code', 'address.addressLine1', 'address.city'].map(field => ({ [field]: matcher })) }).select('_id')),
+          lean(serverContext.Tenant.find({ $or: ['name', 'email', 'phone'].map(field => ({ [field]: matcher })) }).select('unitId'))
+        ]);
+        const projectIds = matchingProjects.map(project => project._id);
+        const unitIds = matchingTenants.map(tenant => tenant.unitId).filter(Boolean);
+        filter.$or = [
+          { number: matcher },
+          ...(projectIds.length ? [{ projectId: { $in: projectIds } }] : []),
+          ...(unitIds.length ? [{ _id: { $in: unitIds } }] : [])
+        ];
+      }
       return res.json(await pagedQuery(serverContext.Unit, filter, req, {
         defaultSort: 'number',
         sort: { number:'number', status:'status', rent:'rent', bedrooms:'bedrooms', bathrooms:'bathrooms', updatedAt:'updatedAt' },
@@ -558,7 +606,7 @@ module.exports = function createFlow(serverContext) {
         rangeQuery.to = new Date(year, monthNumber, 1).toISOString();
       }
       const range = rangeFrom(rangeQuery);
-      const filter = referenceFilter(req.query);
+      const filter = { ...referenceFilter(req.query), leaseStatus: 'active' };
       if (req.query.unitId) filter.unitId = req.query.unitId;
       const tenants = await lean(serverContext.Tenant.find(filter).populate([
         { path:'projectId', select:'name address status type' },
@@ -568,13 +616,13 @@ module.exports = function createFlow(serverContext) {
       const paymentFilter = { tenantId: { $in: tenantIds }, date: { $lt: range.to } };
       const payments = await lean(serverContext.Payment.find(paymentFilter));
       const month = req.query.month && /^\d{4}-\d{2}$/.test(req.query.month)
-        ? req.query.month : `${range.from.getFullYear()}-${String(range.from.getMonth()+1).padStart(2,'0')}`;
+        ? req.query.month : `${new Date(range.calendarTo.getFullYear(), range.calendarTo.getMonth(), 0).getFullYear()}-${String(new Date(range.calendarTo.getFullYear(), range.calendarTo.getMonth(), 0).getMonth()+1).padStart(2,'0')}`;
       const [year, monthNumber] = month.split('-').map(Number);
       const period = new Date(year, monthNumber - 1, 15);
       let records = tenants.map(tenant => {
         const tenantPayments = payments.filter(payment => idOf(payment.tenantId) === idOf(tenant._id));
         const totals = tenantLifecycle.tenantMonthTotals(tenant, period, tenantPayments, serverContext.computeExpectedRentForMonth);
-        const outOfLease = tenant.leaseStatus === 'pending' || !tenantLifecycle.isChargeableMonth(tenant, period);
+        const outOfLease = !tenantLifecycle.isChargeableMonth(tenant, period);
         const expected = outOfLease ? 0 : totals.expected;
         const paid = outOfLease ? 0 : totals.paid;
         const outstanding = Math.max(0, expected - paid);
@@ -593,7 +641,7 @@ module.exports = function createFlow(serverContext) {
         records = records.filter(record => [record.name, record.email, record.phone, record.projectId?.name, record.unitId?.number]
           .some(value => String(value || '').toLowerCase().includes(text)));
       }
-      const sort = parseSort(req.query, { name:'name', property:'property', unit:'unit', expectedRent:'expectedRent', paid:'paid', outstanding:'outstanding', status:'status' }, 'outstanding');
+      const sort = parseSort(req.query, { name:'name', property:'property', unit:'unit', expectedRent:'expectedRent', paid:'paid', outstanding:'outstanding', status:'status' }, 'property');
       const field = Object.keys(sort)[0], direction = sort[field];
       records.sort((left, right) => {
         const leftValue = field === 'property' ? left.projectId?.name : field === 'unit' ? left.unitId?.number : left[field];

@@ -153,6 +153,75 @@ test('rent records use ledger semantics and return a paginated balance', async (
   expect(res.payload.pagination).toMatchObject({ page:1, limit:10, total:1 });
 });
 
+test('coming rent excludes pending and out-of-lease tenants', async () => {
+  const context = contextWithData();
+  context.Tenant = model([{
+    ...contextWithData().Tenant.find().values[0],
+    leaseStatus: 'pending'
+  }]);
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/rent')[1];
+  const res = response();
+  await handler({ query: { month: '2026-05', limit: '10' } }, res);
+  expect(context.Tenant.find).toHaveBeenCalledWith({ leaseStatus: 'active' });
+  expect(res.payload.pagination.total).toBe(1);
+});
+
+test('portfolio rent roll counts tenant rent without adding vacant unit rent', async () => {
+  const context = contextWithData();
+  context.Tenant.find = jest.fn(() => new Query([{
+    ...contextWithData().Tenant.find().values[0],
+    baseRent: 1000
+  }]));
+  context.Unit.find = jest.fn(() => new Query([
+    { _id: 'unit-1', projectId: 'property-1', number: '1', status: 'occupied', rent: 1000 },
+    { _id: 'unit-2', projectId: 'property-1', number: '2', status: 'vacant', rent: 900 }
+  ]));
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/properties')[1];
+  const res = response();
+  await handler({ query: { from: '2026-05-01', to: '2026-06-01', limit: '5' } }, res);
+  expect(res.payload.records[0].rentRoll).toBe(1000);
+});
+
+test('portfolio collection uses the requested timezone calendar month', async () => {
+  const context = contextWithData();
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/properties')[1];
+  const res = response();
+  await handler({
+    query: {
+      from: '2026-10-01T05:00:00Z',
+      to: '2026-11-01T05:00:00Z',
+      timeZone: 'America/Chicago',
+      limit: '5'
+    }
+  }, res);
+  expect(res.payload.records[0]).toMatchObject({
+    expectedRent: 1000,
+    rentCollected: 0
+  });
+});
+
+test('single-month collected and outstanding never include a second month', async () => {
+  const context = contextWithData();
+  const tenant = contextWithData().Tenant.find().values[0];
+  tenant._id = 'tenant-1';
+  context.Payment.find = jest.fn(() => new Query([{
+    _id:'payment-1', projectId:'property-1', tenantId:'tenant-1', unitId:'unit-1',
+    applyTo:'rent', amount:4250, date:new Date('2026-05-02'), postingStatus:'posted', periodMonth:'2026-05'
+  }]));
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/properties')[1];
+  const res = response();
+  await handler({ query: { from:'2026-05-01', to:'2026-06-01', timeZone:'UTC', limit:'5' } }, res);
+  expect(res.payload.records[0]).toMatchObject({
+    expectedRent: 1000,
+    rentCollected: 1000,
+    rentOutstanding: 0
+  });
+});
+
 test('upcoming records combine populated lease and maintenance events', async () => {
   const context = contextWithData();
   const tomorrow = new Date(Date.now() + 86400000);

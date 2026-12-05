@@ -13,8 +13,10 @@ serverContext.app.get('/applications/new', (req, res) => {
   try {
     const inviteId = req.query.inviteId;
     if (inviteId && serverContext.mongoose.Types.ObjectId.isValid(inviteId)) {
+      const openedAt = new Date();
       serverContext.ApplicationInvite.findByIdAndUpdate(inviteId, {
-        $set: { openedAt: new Date(), status: 'opened' },
+        $set: { openedAt, status: 'opened' },
+        $push: { openHistory: { openedAt } },
         $inc: { openCount: 1 }
       }).catch(err => console.warn('Invite open track error:', err?.message || err));
     }

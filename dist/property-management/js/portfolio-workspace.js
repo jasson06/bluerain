@@ -216,6 +216,8 @@ function setupPortfolioInviteActions() {
     if (!table) return;
     const head = table.querySelector('thead tr');
     head.lastElementChild?.remove();
+    const notesHead = head.querySelector('[data-notes-column]');
+    notesHead?.insertAdjacentHTML('beforebegin', '<th>Open Count</th>');
     head.insertAdjacentHTML('afterbegin', '<th aria-label="Select invite"></th>');
     const source = document.getElementById('invitesActionsWrapper');
     if (!source) return;
@@ -234,6 +236,7 @@ function setupPortfolioInviteActions() {
         const match = button?.getAttribute('onclick')?.match(/openPortfolioRecordDrawer\('invite','([^']+)'\)/);
         if (!match) return;
         const id = match[1];
+        const invite = (state.invites || []).find(item => String(item._id) === String(id));
         row.dataset.portfolioInviteId = id;
         button.closest('td').remove();
         const cell = document.createElement('td'), radio = document.createElement('input');
@@ -248,6 +251,18 @@ function setupPortfolioInviteActions() {
             actions.style.display = selectedRow ? 'flex' : 'none';
             menu.style.display = 'none'; toggle.setAttribute('aria-expanded', 'false');
         };
+        const cells = row.querySelectorAll('td');
+        if (invite && cells[5] && cells[6]) {
+            cells[5].textContent = invite.sentAt ? new Date(invite.sentAt).toLocaleString('en-US') : '—';
+            cells[6].textContent = invite.openedAt ? new Date(invite.openedAt).toLocaleString('en-US') : 'Never';
+        }
+        const notesCell = row.querySelector('[data-note-count-cell]');
+        if (notesCell) {
+            const openCount = document.createElement('td');
+            openCount.innerHTML = `<button type="button" class="portfolio-note-count" title="View invite open history" data-invite-open-count="${escapeHtml(String(id))}">${Number(invite?.openCount) || 0}</button>`;
+            openCount.querySelector('button').onclick = event => showInviteOpenHistory(event.currentTarget, id, event);
+            notesCell.insertAdjacentElement('beforebegin', openCount);
+        }
         cell.appendChild(radio); row.prepend(cell);
         row.tabIndex = 0;
         row.onclick = event => {
@@ -280,6 +295,59 @@ function setupPortfolioInviteActions() {
         finally { button.disabled = false; }
     };
     root.prepend(actions);
+}
+
+let activeInviteOpenHistoryPopover = null;
+function closeInviteOpenHistory() {
+    if (!activeInviteOpenHistoryPopover) return;
+    document.removeEventListener('click', activeInviteOpenHistoryPopover.onOutside, true);
+    window.removeEventListener('resize', activeInviteOpenHistoryPopover.onClose);
+    document.removeEventListener('keydown', activeInviteOpenHistoryPopover.onKeydown, true);
+    activeInviteOpenHistoryPopover.popover.remove();
+    activeInviteOpenHistoryPopover = null;
+}
+
+function showInviteOpenHistory(trigger, inviteId, event) {
+    event?.stopPropagation();
+    closeInviteOpenHistory();
+    const invite = (state.invites || []).find(item => String(item._id) === String(inviteId));
+    if (!invite || !trigger) return;
+    const history = Array.isArray(invite.openHistory) && invite.openHistory.length
+        ? invite.openHistory.map(item => item?.openedAt || item)
+        : invite.openedAt ? [invite.openedAt] : [];
+    const records = history
+        .filter(value => value && !Number.isNaN(new Date(value).getTime()))
+        .sort((a, b) => new Date(b) - new Date(a))
+        .map((value, index) => `<li><span>Open #${history.length - index}</span><strong>${escapeHtml(new Date(value).toLocaleString('en-US'))}</strong></li>`);
+    const popover = document.createElement('section');
+    popover.className = 'payment-actions-menu invite-open-history-popover';
+    popover.setAttribute('role', 'dialog');
+    popover.setAttribute('aria-label', 'Invite open history');
+    popover.innerHTML = `<header><strong>history</strong><span>${records.length} ${records.length === 1 ? 'open' : 'opens'}</span><button type="button" aria-label="Close open history"><i class="fas fa-times"></i></button></header>${records.length ? `<ol>${records.join('')}</ol>` : '<p>No open records are available.</p>'}`;
+    popover.style.cssText = 'position:fixed;z-index:10020;min-width:260px;max-width:340px;padding:10px;background:#fff;border:1px solid #dbe4ee;border-radius:10px;box-shadow:0 12px 32px rgba(15,23,42,.2);';
+    popover.querySelector('header').style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:8px;';
+    popover.querySelector('header span').style.cssText = 'margin-left:auto;color:#64748b;font-size:.78rem;';
+    popover.querySelector('header button').style.cssText = 'width:auto;border:0;background:transparent;cursor:pointer;color:#64748b;';
+    popover.querySelector('ol')?.style.setProperty('margin', '0');
+    popover.querySelector('ol')?.style.setProperty('padding', '0');
+    popover.querySelector('ol')?.style.setProperty('list-style', 'none');
+    popover.querySelectorAll('li').forEach(item => {
+        item.style.cssText = 'display:flex;justify-content:space-between;gap:14px;padding:7px 2px;border-top:1px solid #eef2f7;font-size:.82rem;';
+        item.querySelector('span').style.color = '#64748b';
+    });
+    popover.querySelector('button').onclick = closeInviteOpenHistory;
+    popover.addEventListener('click', clickEvent => clickEvent.stopPropagation());
+    document.body.appendChild(popover);
+    const rect = trigger.getBoundingClientRect();
+    popover.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - popover.offsetWidth - 8))}px`;
+    popover.style.top = `${rect.bottom + popover.offsetHeight + 8 > window.innerHeight ? Math.max(8, rect.top - popover.offsetHeight - 6) : rect.bottom + 6}px`;
+    const onOutside = clickEvent => { if (!popover.contains(clickEvent.target) && !trigger.contains(clickEvent.target)) closeInviteOpenHistory(); };
+    const onClose = () => closeInviteOpenHistory();
+    const onKeydown = keyEvent => { if (keyEvent.key === 'Escape') closeInviteOpenHistory(); };
+    activeInviteOpenHistoryPopover = { popover, onOutside, onClose, onKeydown };
+    document.addEventListener('click', onOutside, true);
+    window.addEventListener('resize', onClose);
+    document.addEventListener('keydown', onKeydown, true);
 }
 
 function refreshPortfolioInvites() {

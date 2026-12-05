@@ -76,7 +76,7 @@ function renderInvites(items) {
                 <td style="padding:10px 8px;">${inv.unitNumber || '—'}</td>
                 <td style="padding:10px 8px;">${sentAt || '—'}</td>
                 <td style="padding:10px 8px;">${openedAt || '—'}</td>
-                <td style="padding:10px 8px;">${typeof inv.openCount === 'number' ? inv.openCount : 0}</td>
+                <td style="padding:10px 8px;"><button type="button" class="portfolio-note-count" onclick="showInviteOpenHistory(this, '${inv._id}', event)" title="View invite open history">${typeof inv.openCount === 'number' ? inv.openCount : 0}</button></td>
                 <td style="padding:10px 8px;">
                     <button class="invite-notes-link" data-invite-id="${inv._id}" style="background:none;border:none;padding:0;margin:0;font:inherit;cursor:pointer;">
                         <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:0.8rem;">
