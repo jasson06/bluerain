@@ -62,6 +62,7 @@ function choosePortfolioApplicationProperty(app) {
 }
 
 function refreshPortfolioApplicationWorkspace() {
+    window.invalidatePortfolioPageCache?.('applications');
     if (state.portfolioWorkspaceMode === 'applications' && (state.portfolioApplicationType || 'application') === 'application') renderUnifiedPortfolioWorkspace(false);
 }
 
@@ -351,6 +352,7 @@ function showInviteOpenHistory(trigger, inviteId, event) {
 }
 
 function refreshPortfolioInvites() {
+    window.invalidatePortfolioPageCache?.('applications');
     if (state.portfolioWorkspaceMode === 'applications' && state.portfolioApplicationType === 'invite') renderUnifiedPortfolioWorkspace(false);
 }
 

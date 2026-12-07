@@ -54,6 +54,7 @@ async function savePropertyProfile(event) {
       const data=await response.json();
       state.currentProperty=data.property;
       const index=state.properties.findIndex(item=>String(item._id)===String(data.property._id)); if(index>=0) state.properties[index]=data.property;
+      invalidateCache('properties','tenants','payments');
       renderPropertyProfile(); renderPropertyOverview(); closeModal('propertyProfileModal'); showNotification('Property information updated','success');
     } catch(error) { showNotification(error.message,'error'); } finally { hideLoader(); }
 }

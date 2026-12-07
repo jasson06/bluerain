@@ -31,6 +31,7 @@ showLoader();
         
         const newProperty = await response.json();
         state.properties.push(newProperty);
+        invalidateCache('properties');
         renderPropertyList();
         closeModal('addPropertyModal');
         showNotification('Property added successfully', 'success');

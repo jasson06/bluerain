@@ -633,7 +633,24 @@ function showPortfolioInlineWorkspace(titleText,summaryText,content,returnMode){
 
 function restorePortfolioWorkspaceControls(){document.getElementById('portfolioComparisonSearch').style.display='';document.getElementById('portfolioWorkspaceFilter').style.display='';document.querySelector('.portfolio-page-size')?.style.removeProperty('display');}
 
-function openPortfolioTenantLedger(tenantId){const tenant=(state.allTenants||[]).find(t=>String(t._id)===String(tenantId));if(!tenant)return;const payments=(state.portfolioPayments||[]).filter(p=>String(p.tenantId?._id||p.tenantId)===String(tenantId)).sort((a,b)=>new Date(b.date)-new Date(a.date)),rent=(state.portfolioTenantsWithBalance||[]).find(x=>String(x.tenant?._id)===String(tenantId));const content=`<div class="portfolio-inline-summary"><div><span>Expected this month</span><strong>${portfolioMoney(rent?.expectedMonthly)}</strong></div><div><span>Collected</span><strong>${portfolioMoney(rent?.paidThisMonth)}</strong></div><div><span>Remaining</span><strong>${portfolioMoney(rent?.remainingRent)}</strong></div><div><span>Transactions</span><strong>${payments.length}</strong></div></div>${payments.length?`<table class="portfolio-performance-table"><thead><tr><th>Date</th><th>Period</th><th>Type</th><th>Apply to</th><th>Method</th><th>Source</th><th>Amount</th><th>Notes</th></tr></thead><tbody>${payments.map(p=>`<tr><td>${portfolioDate(p.date)}</td><td>${escapeHtml(p.periodMonth||p.paymentPeriod||'—')}</td><td>${escapeHtml(p.type||'payment')}</td><td>${escapeHtml(p.applyTo||'rent')}</td><td>${escapeHtml(p.paymentMethod||p.method||'—')}</td><td>${p.quickBooks?.entityId?'QuickBooks / matched':'Local'}</td><td>${portfolioMoney(p.amount)}</td><td>${escapeHtml(p.notes||p.note||'—')}</td></tr>`).join('')}</tbody></table>`:'<div class="empty-compact">No posted transactions for this tenant.</div>'}`;showPortfolioInlineWorkspace(`<i class="fas fa-book-open"></i> ${escapeHtml(tenant.name||'Tenant')} ledger`,`${portfolioPropertyName(portfolioPropertyId(tenant))} · Unit ${portfolioUnitName(tenant.unitId?._id||tenant.unitId)}`,content,'rent');}
+async function openPortfolioTenantLedger(tenantId){
+    const tenant=(state.portfolioTenantsWithBalance||[]).find(x=>String(x.tenant?._id)===String(tenantId))?.tenant
+        ||(state.allTenants||[]).find(t=>String(t._id)===String(tenantId));
+    if(!tenant){showNotification('Tenant ledger is not available yet. Refresh the rent list.','error');return;}
+    const propertyId=portfolioPropertyId(tenant),property=(state.properties||[]).find(p=>String(p._id)===String(propertyId));
+    if(!propertyId||!property){showNotification('The tenant property could not be found.','error');return;}
+    const previousProperty=state.currentProperty;
+    try{
+        state.currentProperty=property;
+        await Promise.all([loadUnits(propertyId),loadTenants(propertyId),loadPayments(propertyId)]);
+        openTenantBalanceModal(String(tenantId));
+    }catch(error){
+        console.error('Unable to open portfolio tenant ledger:',error);
+        showNotification('Could not load the tenant ledger. Please try again.','error');
+    }finally{
+        state.currentProperty=previousProperty;
+    }
+}
 
 function portfolioDrawerRows(rows){return rows.filter(r=>r[1]!==undefined&&r[1]!==null&&r[1]!=='').map(([label,value])=>`<div class="portfolio-drawer-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}</strong></div>`).join('')}
 

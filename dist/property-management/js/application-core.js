@@ -31,6 +31,7 @@ function invalidateCache(...keys) {
             delete state._cache[k];
         }
     });
+    window.invalidatePortfolioPageCache?.(...keys);
 }
 
 // Simple auth guard: ensure a manager identifier is present before using the dashboard
@@ -108,7 +109,7 @@ function setActivePortfolioCard(type) {
 }
 
 // Open the cross-portfolio overview dashboard
-async function openPortfolioOverview() {
+async function openPortfolioOverview(options = {}) {
     closeManagerProfileContainer();
 
     state.portfolioTasksModalMode = false;
@@ -122,9 +123,12 @@ async function openPortfolioOverview() {
     localStorage.removeItem('pmLastProperty');
     const url = new URL(window.location.href);
     url.searchParams.delete('property');
-    url.searchParams.delete('section');
     url.searchParams.delete('panel');
-    history.pushState({ property: null, section: 'portfolio', panel: '' }, '', url);
+    if (options.history !== false) {
+        url.searchParams.set('section', 'portfolio');
+        url.searchParams.set('view', state.portfolioWorkspaceMode || 'properties');
+        history.pushState({ property: null, section: 'portfolio', view: state.portfolioWorkspaceMode || 'properties' }, '', url);
+    }
     if (!state.portfolioOverviewLoaded && !state.portfolioOverviewLoadPromise) setPortfolioInitialLoadingState();
     state.sidebarPanel = '';
     if (!state.portfolioWorkspaceMode) state.portfolioWorkspaceMode = 'properties';
@@ -133,7 +137,7 @@ async function openPortfolioOverview() {
     if (!section) return;
     if (dashboard) dashboard.style.display = 'none';
     section.style.display = 'block';
-    if (window.innerWidth <= 900) scrollPortfolioTabsBelowToolbar();
+    if (window.innerWidth <= 900 && !options.preserveOverview) scrollPortfolioTabsBelowToolbar();
     renderWorkspaceSidebar();
     syncMobilePortfolioUi();
     // Return navigation reuses the rendered overview and its in-memory datasets.
@@ -145,6 +149,16 @@ async function openPortfolioOverview() {
             });
         }
         await state.portfolioOverviewLoadPromise;
+    }
+    if (options.preserveOverview) {
+        const showPortfolioTop = () => {
+            const scroller = document.scrollingElement || document.documentElement;
+            scroller.scrollTo({ top: 0, behavior: 'instant' });
+        };
+        showPortfolioTop();
+        requestAnimationFrame(showPortfolioTop);
+        if (document.readyState !== 'complete') window.addEventListener('load', showPortfolioTop, { once: true });
+        else setTimeout(showPortfolioTop, 0);
     }
 
     // Reuse tasks (including an empty result) when returning to the overview.

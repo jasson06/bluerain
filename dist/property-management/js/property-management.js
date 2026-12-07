@@ -82,7 +82,7 @@ const globalMaintenanceOverviewState = {
 
 // Light data cache to avoid re-fetching the same property data repeatedly
 state._cache = state._cache || {};
-const CACHE_TTL_MS = 60 * 1000; 
+const CACHE_TTL_MS = Infinity;
 
 // Initialize application
 document.addEventListener('DOMContentLoaded', async () => {
@@ -112,8 +112,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const initialPropertyFromUrl = new URLSearchParams(window.location.search).get('property');
     if (!initialPropertyFromUrl) {
-        state.portfolioWorkspaceMode = 'properties';
-        await openPortfolioOverview();
+        if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+        if (typeof restorePortfolioUrlState === 'function') restorePortfolioUrlState();
+        state.portfolioWorkspaceMode = state.portfolioWorkspaceMode || 'properties';
+        await openPortfolioOverview({ preserveOverview: true });
     }
 
     // Keep first load focused on the active portfolio page. Other datasets load
@@ -171,7 +173,7 @@ const workspaceNavigationGroups=[
  {id:'settings',label:'Settings',items:[{id:'quickbooks',label:'QuickBooks',icon:'fa-link',action:'quickbooks'},{id:'propertySettings',label:'Property Settings',icon:'fa-sliders',action:'propertySettings'}]}
 ];
 
-window.addEventListener('popstate',()=>{const params=new URLSearchParams(location.search),property=params.get('property'),section=params.get('section'),panel=params.get('panel');if(property&&property!==state.currentProperty?._id)selectProperty(property,{history:false}).then(()=>panel?navigateWorkspacePanel(panel,{history:false}):navigateWorkspaceTab(section||'propertyOverview',{history:false}));else if(panel)navigateWorkspacePanel(panel,{history:false});else if(section)navigateWorkspaceTab(section,{history:false});});
+window.addEventListener('popstate',()=>{const params=new URLSearchParams(location.search),property=params.get('property'),section=params.get('section'),panel=params.get('panel');if(!property&&section==='portfolio'){restorePortfolioUrlState?.();openPortfolioOverview({history:false});return;}if(property&&property!==state.currentProperty?._id)selectProperty(property,{history:false}).then(()=>panel?navigateWorkspacePanel(panel,{history:false}):navigateWorkspaceTab(section||'propertyOverview',{history:false}));else if(panel)navigateWorkspacePanel(panel,{history:false});else if(section)navigateWorkspaceTab(section,{history:false});});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&window.innerWidth<=900){document.querySelector('.sidebar')?.classList.remove('visible');document.getElementById('sidebarOverlay')?.classList.remove('visible')}});
 document.addEventListener('pointerdown',event=>{if(window.innerWidth<=900)return;const panel=document.getElementById('portfolioTasksSidebar');if(!panel?.classList.contains('desktop-open'))return;if(event.target.closest('#portfolioTasksSidebar')||event.target.closest('#portfolioTasksToggle'))return;togglePortfolioTasksDrawer(false);});
 

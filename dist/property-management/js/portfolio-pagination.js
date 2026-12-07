@@ -10,6 +10,72 @@
     const cacheTtl = 30 * 1000;
     let workspaceRequest = 0;
 
+    window.restorePortfolioUrlState = function restorePortfolioUrlState() {
+        const params = new URLSearchParams(location.search);
+        const validModes = new Set(['properties', 'graphics', 'tenants', 'evictions', 'maintenance', 'applications', 'rent', 'vacant', 'upcoming']);
+        const mode = params.get('view');
+        state.portfolioWorkspaceMode = validModes.has(mode) ? mode : 'properties';
+        state.portfolioMaintenanceType = params.get('type') === 'recurring' ? 'recurring' : 'request';
+        state.portfolioApplicationType = params.get('type') === 'invite' ? 'invite' : 'application';
+        state.portfolioUnitType = params.get('unitType') === 'vacant' ? 'vacant' : 'all';
+        state.portfolioComparisonPage = Math.max(1, Number.parseInt(params.get('page'), 10) || 1);
+        state.portfolioRowsPerPage = [10, 15, 25, 50].includes(Number(params.get('limit')))
+            ? Number(params.get('limit')) : 15;
+        if (/^\d{4}-(0[1-9]|1[0-2])$/.test(params.get('month') || '')) {
+            state.portfolioRentMonth = params.get('month');
+        }
+        const days = Number(params.get('days'));
+        if ([30, 60, 90].includes(days)) {
+            const upcomingPeriod = document.getElementById('portfolioUpcomingPeriod');
+            if (upcomingPeriod) upcomingPeriod.value = String(days);
+        }
+        const search = document.getElementById('portfolioComparisonSearch');
+        if (search) search.value = params.get('q') || '';
+        const filter = document.getElementById('portfolioWorkspaceFilter');
+        if (filter && params.get('filter')) filter.dataset.restoreValue = params.get('filter');
+        const sort = document.getElementById('portfolioComparisonSort');
+        if (sort && params.get('sort') && [...sort.options].some(option => option.value === params.get('sort'))) {
+            sort.value = params.get('sort');
+        }
+        if (state.portfolioWorkspaceMode === 'maintenance') {
+            presetPortfolioMaintenanceStatusFilters(params.get('filter') || 'in-progress', params.get('filter') || 'pending');
+        }
+    };
+
+    function syncPortfolioWorkspaceUrl() {
+        const mode = state.portfolioWorkspaceMode || 'properties';
+        const url = new URL(location.href);
+        url.searchParams.delete('property');
+        url.searchParams.delete('panel');
+        url.searchParams.set('section', 'portfolio');
+        url.searchParams.set('view', mode);
+        const type = mode === 'maintenance'
+            ? state.portfolioMaintenanceType || 'request'
+            : mode === 'applications' ? state.portfolioApplicationType || 'application' : '';
+        if (type) url.searchParams.set('type', type); else url.searchParams.delete('type');
+        const filter = document.getElementById('portfolioWorkspaceFilter')?.value || 'all';
+        if (filter && filter !== 'all') url.searchParams.set('filter', filter); else url.searchParams.delete('filter');
+        const page = Math.max(1, Number(state.portfolioComparisonPage) || 1);
+        if (page > 1) url.searchParams.set('page', String(page)); else url.searchParams.delete('page');
+        const limit = Number(state.portfolioRowsPerPage) || 15;
+        if (limit !== 15) url.searchParams.set('limit', String(limit)); else url.searchParams.delete('limit');
+        const search = document.getElementById('portfolioComparisonSearch')?.value?.trim() || '';
+        if (search) url.searchParams.set('q', search); else url.searchParams.delete('q');
+        const sort = document.getElementById('portfolioComparisonSort')?.value;
+        if (mode === 'properties' && sort && sort !== 'attention') url.searchParams.set('sort', sort);
+        else url.searchParams.delete('sort');
+        if (mode === 'upcoming') url.searchParams.set('days', document.getElementById('portfolioUpcomingPeriod')?.value || '60');
+        else url.searchParams.delete('days');
+        if (mode === 'rent' && /^\d{4}-(0[1-9]|1[0-2])$/.test(state.portfolioRentMonth || '')) {
+            url.searchParams.set('month', state.portfolioRentMonth);
+        } else {
+            url.searchParams.delete('month');
+        }
+        if (mode === 'vacant' && state.portfolioUnitType === 'vacant') url.searchParams.set('unitType', 'vacant');
+        else url.searchParams.delete('unitType');
+        history.replaceState({ section: 'portfolio', view: mode }, '', url);
+    }
+
     function portfolioRangeParams() {
         const range = getPortfolioExecutiveRange();
         return { from: range.from, to: range.to, timeZone: range.timeZone };
@@ -40,13 +106,18 @@
         }
         if (mode === 'applications') query.kind = state.portfolioApplicationType || 'application';
         if (mode === 'upcoming') query.days = document.getElementById('portfolioUpcomingPeriod')?.value || 60;
-        if (mode === 'rent') query.month = state.portfolioRentMonth || '';
+        if (mode === 'rent') query.month = state.portfolioRentMonth || currentPortfolioRentMonth();
         return Object.fromEntries(Object.entries(query).filter(([, value]) => value !== '' && value !== null));
     }
 
     function endpointFor(mode) {
         if (mode === 'vacant') return '/api/portfolio/units';
         return `/api/portfolio/${mode}`;
+    }
+
+    function currentPortfolioRentMonth() {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     }
 
     async function loadPortfolioPage(mode, force = false) {
@@ -305,13 +376,15 @@
         }
         const typeToggle = document.getElementById('portfolioWorkspaceTypeToggle');
         if (typeToggle) {
-            typeToggle.hidden = !['applications', 'maintenance', 'tenants', 'upcoming', 'vacant'].includes(mode);
+            typeToggle.hidden = !['applications', 'maintenance', 'tenants', 'rent', 'upcoming', 'vacant'].includes(mode);
             typeToggle.innerHTML = mode === 'applications'
                 ? `<button class="${(state.portfolioApplicationType || 'application') === 'application' ? 'active' : ''}" data-workspace-type="application">Applications</button><button class="${state.portfolioApplicationType === 'invite' ? 'active' : ''}" data-workspace-type="invite">Invites</button>`
                 : mode === 'maintenance'
                     ? `<button class="${(state.portfolioMaintenanceType || 'request') === 'request' ? 'active' : ''}" data-workspace-type="request">Requests</button><button class="${state.portfolioMaintenanceType === 'recurring' ? 'active' : ''}" data-workspace-type="recurring">Recurring</button>`
                     : mode === 'upcoming'
                         ? [30, 60, 90].map(days => `<button class="${Number(document.getElementById('portfolioUpcomingPeriod')?.value || 60) === days ? 'active' : ''}" data-workspace-type="upcoming-${days}">${days} days</button>`).join('')
+                        : mode === 'rent'
+                            ? `<label class="portfolio-rent-period-control">Period <input type="month" id="portfolioWorkspaceRentMonth" value="${state.portfolioRentMonth || currentPortfolioRentMonth()}" max="${currentPortfolioRentMonth()}" aria-label="Rent month"></label>`
                         : mode === 'vacant'
                             ? `<button class="${(state.portfolioUnitType || 'all') === 'all' ? 'active' : ''}" data-workspace-type="unit-all"><i class="fas fa-building"></i> All units</button><button class="${state.portfolioUnitType === 'vacant' ? 'active' : ''}" data-workspace-type="unit-vacant"><i class="fas fa-door-open"></i> Vacant</button>`
                             : '';
@@ -458,7 +531,12 @@
             state.portfolioSummary = summary.summary || summary;
             renderSummary(state.portfolioSummary);
             state.portfolioOverviewLoaded = true;
-            if ((state.portfolioWorkspaceMode || 'properties') === 'properties') renderPropertyRows(properties);
+            if ((state.portfolioWorkspaceMode || 'properties') === 'properties') {
+                renderPropertyRows(properties);
+            } else {
+                await renderUnifiedPortfolioWorkspace(true);
+            }
+            syncPortfolioWorkspaceUrl();
             clearPortfolioLocalLoaders();
         } catch (error) {
             console.error('Unable to render portfolio overview:', error);
@@ -479,6 +557,7 @@
                 state.portfolioComparisonMasterRows = rows;
                 state.portfolioComparisonRows = rows;
                 legacyRenderWorkspace(resetFilter);
+                syncPortfolioWorkspaceUrl();
             } catch (error) {
                 console.error('Portfolio graphics error:', error);
                 const root = document.getElementById('portfolioComparisonTable');
@@ -488,10 +567,16 @@
         }
         if (!pagedModes.has(mode)) {
             legacyRenderWorkspace(resetFilter);
+            syncPortfolioWorkspaceUrl();
             syncPortfolioComparisonAction?.(mode);
             return;
         }
         await renderServerWorkspace(resetFilter);
+        syncPortfolioWorkspaceUrl();
+        if (mode === 'rent') {
+            configureWorkspace('rent', false);
+            requestAnimationFrame(() => configureWorkspace('rent', false));
+        }
         syncPortfolioComparisonAction?.(mode);
     };
 
@@ -533,4 +618,12 @@
         state.portfolioOverviewLoaded = false;
         await renderPortfolioOverview();
     }, true);
+    document.getElementById('portfolioWorkspaceTypeToggle')?.addEventListener('change', event => {
+        if (event.target.id !== 'portfolioWorkspaceRentMonth') return;
+        const month = event.target.value;
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month || '')) return;
+        state.portfolioRentMonth = month;
+        state.portfolioComparisonPage = 1;
+        renderUnifiedPortfolioWorkspace(false);
+    });
 })();
