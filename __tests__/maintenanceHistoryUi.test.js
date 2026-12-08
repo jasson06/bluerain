@@ -80,6 +80,50 @@ test('each completion has separate accessible hover edit and delete controls', (
     expect(css).toContain('@media (hover:none)');
 });
 
+test('completion history links available invoices outside the visit selection button', () => {
+    const { api, schedule } = setup();
+    schedule.history[0].invoices = [
+        { _id: 'invoice /1', invoiceNumber: 'INV<&1', status: 'Paid', amount: 50 },
+        { invoiceNumber: 'Legacy', status: 'Pending' }
+    ];
+    const html = api.render(schedule);
+    expect(html).toContain('<div class="rm-date"><button type="button" class="rm-date-select"');
+    expect(html).toContain('</button><div class="rm-date-meta"><span class="rm-date-status">Approved</span> <span class="rm-date-invoice">&ndash; <a href="/invoice-creater.html?invoiceId=invoice%20%2F1" target="_blank" rel="noopener noreferrer">INV&lt;&amp;1</a> Paid &middot; $50.00</span>');
+    expect(html).toContain('<span class="rm-date-invoice">&ndash; Legacy Pending</span></div></div><span class="rm-entry-actions">');
+    expect((html.match(/invoice-creater\.html/g) || [])).toHaveLength(1);
+});
+
+test('portfolio recurring cards show each visit invoice beside its status', () => {
+    const { api, schedule } = setup();
+    schedule.history[0].invoices = [{ _id: 'invoice-a', invoiceNumber: 'INV-5056-20261026', status: 'Paid', amount: 50 }];
+    const workflow = fs.readFileSync(path.join(dist, 'property-management/js/maintenance-workflow.js'), 'utf8');
+    const start = workflow.indexOf('function renderPortfolioRecurringMaintenanceCard(');
+    const end = workflow.indexOf('\nfunction ', start + 1);
+    const context = vm.createContext({
+        state: { currentProperty: { _id: 'property-a' } },
+        window: { RecurringMaintenanceHistory: api },
+        getPortfolioMaintenanceRenderContext: () => ({ projectId: 'property-a', propertyLabel: 'Property', unitLabel: 'None' }),
+        getPortfolioMaintenanceSavingIndicator: () => '', formatDateDisplay: () => '', formatMaintenanceCost: () => '$50',
+        renderScheduleHistory: (history, options) => api.render(options.schedule),
+        getRecurringMaintenanceFrequencyLabel: () => 'Monthly', renderMaintenanceActions: () => '',
+        renderMaintenanceDescriptionPanel: () => '', renderRecurringMaintenanceInlineEditor: () => ''
+    });
+    vm.runInContext(workflow.slice(start, end), context);
+    const html = context.renderPortfolioRecurringMaintenanceCard(schedule);
+    expect(html).toContain('Approved</span> <span class="rm-date-invoice">&ndash; <a href="/invoice-creater.html?invoiceId=invoice-a"');
+    expect(html).toContain('>INV-5056-20261026</a> Paid &middot; $50.00');
+});
+
+test('invoice links do not select a visit when clicked', () => {
+    const { context, panel } = setup();
+    const dateCard = { querySelector: jest.fn() };
+    const target = { closest: selector => selector === '.rm-history' ? panel : selector === 'a' ? {} : selector === '.rm-date' ? dateCard : null };
+    const handler = context.document.addEventListener.mock.calls.find(([name, , capture]) => name === 'click' && !capture)[1];
+    handler({ target });
+    expect(dateCard.querySelector).not.toHaveBeenCalled();
+    expect(context.fetch).not.toHaveBeenCalled();
+});
+
 test.each(['edit', 'delete'])('the delegated %s icon opens its history dialog instead of selecting the visit', action => {
     const { context, panel, dialog } = setup();
     const button = { dataset: { historyAction: action, entry: 'entry-a' } };

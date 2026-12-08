@@ -28,6 +28,7 @@ const state = {
     portfolioPageCache: {},
     portfolioSummary: null,
     portfolioTenantView: 'list',
+    portfolioMaintenanceView: 'card',
     payments: [],
     quickBooksPayments: [],
     quickBooksPaymentsConnected: false,

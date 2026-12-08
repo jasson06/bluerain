@@ -615,7 +615,7 @@ function portfolioDate(value){if(!value)return'—';const d=new Date(value);retu
 
 function updatePortfolioUpcomingCard(){const days=Number(document.getElementById('portfolioUpcomingPeriod')?.value||60),now=Date.now(),limit=now+days*86400000,isUpcoming=value=>{const time=new Date(value||0).getTime();return time>=now&&time<=limit};const leases=(state.allTenants||[]).filter(t=>isUpcoming(t.leaseEnd)).length,moveIns=(state.allTenants||[]).filter(t=>isUpcoming(t.leaseStart)).length,maintenance=[...(state.portfolioMaintenance||[]),...(state.portfolioRecurringMaintenance||[])].filter(m=>isUpcoming(m.scheduledDate||m.nextScheduledDate||m.dueDate)).length;const card=document.querySelector('[data-portfolio-drill="leases"]');if(card){card.querySelector('.portfolio-executive-value').textContent=leases+moveIns+maintenance;card.querySelector('.portfolio-executive-trend').textContent=`${leases} leases · ${moveIns} move-ins · ${maintenance} scheduled · next ${days} days`;}}
 
-function setPortfolioWorkspaceMode(mode){state.portfolioWorkspacePreviousMode=state.portfolioWorkspaceMode||'properties';state.portfolioWorkspaceMode=mode||'properties';state.portfolioComparisonPage=1;if(mode==='applications')state.portfolioApplicationType=state.portfolioApplicationType||'application';if(mode==='maintenance'){state.portfolioMaintenanceType=state.portfolioMaintenanceType||'request';state.portfolioMaintenanceView='list';presetPortfolioMaintenanceStatusFilters('in-progress','pending');state.portfolioMaintenanceUseDefaultStatus=true;}const search=document.getElementById('portfolioComparisonSearch');if(search)search.value='';const renderResult=renderUnifiedPortfolioWorkspace();if(mode==='tenants'){const filter=document.getElementById('portfolioWorkspaceFilter');if(filter){filter.value='active';renderUnifiedPortfolioWorkspace(false);}}scrollPortfolioTabsBelowToolbar();if(renderResult&&typeof renderResult.finally==='function')renderResult.finally(scrollPortfolioTabsBelowToolbar);}
+function setPortfolioWorkspaceMode(mode){state.portfolioWorkspacePreviousMode=state.portfolioWorkspaceMode||'properties';state.portfolioWorkspaceMode=mode||'properties';state.portfolioComparisonPage=1;if(mode==='applications')state.portfolioApplicationType=state.portfolioApplicationType||'application';if(mode==='maintenance'){state.portfolioMaintenanceType=state.portfolioMaintenanceType||'request';state.portfolioMaintenanceView='card';presetPortfolioMaintenanceStatusFilters('in-progress','pending');state.portfolioMaintenanceUseDefaultStatus=true;}const search=document.getElementById('portfolioComparisonSearch');if(search)search.value='';const renderResult=renderUnifiedPortfolioWorkspace();if(mode==='tenants'){const filter=document.getElementById('portfolioWorkspaceFilter');if(filter){filter.value='active';renderUnifiedPortfolioWorkspace(false);}}scrollPortfolioTabsBelowToolbar();if(renderResult&&typeof renderResult.finally==='function')renderResult.finally(scrollPortfolioTabsBelowToolbar);}
 
 function portfolioStatus(value){return String(value||'unknown').toLowerCase().replace(/[_\s]+/g,'-')}
 
@@ -843,7 +843,7 @@ function renderPortfolioMaintenanceWorkspace(){
         }
         return;
     }
-    const view=state.portfolioMaintenanceView||'list',type=state.portfolioMaintenanceType||'request';
+    const view=state.portfolioMaintenanceView||'card',type=state.portfolioMaintenanceType||'request';
     document.querySelector('.portfolio-comparison-panel')?.classList.toggle('portfolio-maintenance-list-mode',view==='list');
     toggle.hidden=false;toggle.insertAdjacentHTML('beforeend',`<span class="portfolio-maintenance-view-toggle"><button class="${view==='list'?'active':''}" data-maint-view="list" title="List view"><i class="fas fa-list"></i></button><button class="${view==='card'?'active':''}" data-maint-view="card" title="Card and chat view"><i class="fas fa-table-cells-large"></i></button></span>`);
     const propertyIds=new Set(getPortfolioFilteredProperties().map(p=>String(p._id)));
@@ -872,7 +872,7 @@ function renderPortfolioMaintenanceWorkspace(){
 function initializePortfolioMaintenanceWorkspaceCardHandlers(){
     const root=document.getElementById('portfolioComparisonTable');if(!root||root.dataset.portfolioMaintenanceCardBound==='true')return;
     root.addEventListener('click',event=>{
-        if((state.portfolioWorkspaceMode||'properties')!=='maintenance'||(state.portfolioMaintenanceView||'list')!=='list')return;
+        if((state.portfolioWorkspaceMode||'properties')!=='maintenance'||(state.portfolioMaintenanceView||'card')!=='list')return;
         if(event.target.closest('button, select, input, a, textarea'))return;
         const row=event.target.closest('#portfolioMaintenanceListTable tr[data-maint-id][data-maint-source]');
         if(!row)return;
@@ -908,7 +908,7 @@ function initializePortfolioMaintenanceWorkspaceCardHandlers(){
         const card=event.target.closest('[data-maint-id][data-project-id]');
         const target=listRow||card;
         if(!target||!root.contains(target))return;
-        if(card&&!listRow&&(state.portfolioMaintenanceView||'list')!=='card'&&!card.closest('.rm-expanded-row'))return;
+        if(card&&!listRow&&(state.portfolioMaintenanceView||'card')!=='card'&&!card.closest('.rm-expanded-row'))return;
 
         const recurringChangedField=event.target.closest('.recurring-maintenance-inline-vendor, .recurring-maintenance-inline-start-date, .recurring-maintenance-inline-status');
         if(recurringChangedField){

@@ -44,10 +44,9 @@
       <strong>Completion History</strong>
       ${summary(schedule) ? `<div class="rm-attention">${escape(summary(schedule))}</div>` : ''}
       ${history.length ? `
-        <ul class="rm-date-list">${history.map(entry => `<li class="rm-history-entry"><button type="button" class="rm-date" data-entry="${escape(entry._id)}" aria-pressed="${entry === selected}">
-          <span class="rm-date-title">${escape(date(entry.completedAt))}</span><span class="rm-date-status">${escape(status(entry))}</span>
-          ${(entry.invoices || []).map(invoice => `<span class="rm-date-invoice">Invoice ${escape(invoice.invoiceNumber || 'created')} &middot; ${escape(invoice.status)}</span>`).join('')}
-        </button><span class="rm-entry-actions">
+        <ul class="rm-date-list">${history.map(entry => `<li class="rm-history-entry"><div class="rm-date"><button type="button" class="rm-date-select" data-entry="${escape(entry._id)}" aria-pressed="${entry === selected}">
+          <span class="rm-date-title">${escape(date(entry.completedAt))}</span>
+        </button><div class="rm-date-meta"><span class="rm-date-status">${escape(status(entry))}</span>${(entry.invoices || []).map(invoice => ` <span class="rm-date-invoice">&ndash; ${invoice._id ? `<a href="/invoice-creater.html?invoiceId=${escape(encodeURIComponent(invoice._id))}" target="_blank" rel="noopener noreferrer">${escape(invoice.invoiceNumber || 'Invoice')}</a>` : escape(invoice.invoiceNumber || 'Invoice')} ${escape(invoice.status)}${invoice.amount != null && Number.isFinite(Number(invoice.amount)) ? ` &middot; ${escape(new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(invoice.amount)))}` : ''}</span>`).join('')}</div></div><span class="rm-entry-actions">
           <button type="button" class="rm-entry-action" data-history-action="edit" data-entry="${escape(entry._id)}" title="Edit completion" aria-label="Edit completion ${escape(date(entry.completedAt))}"><i class="fas fa-pen" aria-hidden="true"></i></button>
           <button type="button" class="rm-entry-action rm-entry-delete" data-history-action="delete" data-entry="${escape(entry._id)}" title="Delete completion" aria-label="Delete completion ${escape(date(entry.completedAt))}"><i class="fas fa-trash" aria-hidden="true"></i></button>
         </span></li>`).join('')}</ul>` : '<p>No completion history yet.</p>'}
@@ -323,12 +322,12 @@
   document.addEventListener('click', event => {
     const panel = event.target.closest('.rm-history') || event.target.closest('.rm-details')?.historyPanel;
     if (!panel || !panel.isConnected) return;
-    const button = event.target.closest('button');
+    const button = event.target.closest('button') || (event.target.closest('a') ? null : event.target.closest('.rm-date')?.querySelector('.rm-date-select'));
     if (button?.dataset.historyAction) {
       editHistory(panel, button.dataset.entry, button.dataset.historyAction, button);
     } else if (button?.dataset.entry && !panel.dataset.saving) {
       panel.dataset.selected = button.dataset.entry;
-      panel.querySelectorAll('.rm-date').forEach(dateButton => dateButton.setAttribute('aria-pressed', String(dateButton === button)));
+      panel.querySelectorAll('.rm-date-select').forEach(dateButton => dateButton.setAttribute('aria-pressed', String(dateButton === button)));
       load(panel);
     } else if (button?.dataset.review) review(panel, button.dataset.review);
     else if (button?.matches('.rm-retry')) load(panel);

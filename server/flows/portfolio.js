@@ -2,6 +2,7 @@
 
 const tenantLifecycle = require('../tenant-lifecycle');
 const expenseAllocations = require('../property-expense-allocations');
+const withMaintenanceInvoices = require('../maintenance-invoices');
 const { parsePagination, paginatedResponse, parseSort } = require('../pagination');
 
 module.exports = function createFlow(serverContext) {
@@ -563,6 +564,7 @@ module.exports = function createFlow(serverContext) {
           { path: 'assignedVendor', select: 'name email phone trade specialty' }
         ]
       });
+      if (kind === 'recurring') result.records = await withMaintenanceInvoices(serverContext.Invoice, result.records);
       result.records = result.records.map(record => ({ ...record, portfolioKind: kind }));
       return res.json(result);
     } catch (error) {

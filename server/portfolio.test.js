@@ -140,6 +140,32 @@ test('recurring maintenance keeps its own pending status filter', async () => {
   });
 });
 
+test('paginated portfolio recurring maintenance includes invoices for each completion', async () => {
+  const context = contextWithData();
+  context.MaintenanceSchedule = model([{
+    _id: 'schedule-1', history: [
+      { _id: 'visit-1', estimateId: 'estimate-1', estimateItemId: 'item-1', qcStatus: 'approved' },
+      { _id: 'visit-2', estimateId: 'estimate-2', estimateItemId: 'item-2' }
+    ]
+  }]);
+  const invoices = [{
+    _id: 'invoice-1', invoiceNumber: 'INV-5056-20261026', status: 'Paid',
+    lineItems: [{ estimateId: 'estimate-1', itemId: 'item-1', total: 50 }]
+  }];
+  context.Invoice = { find: jest.fn(() => ({ select: () => ({ sort: () => ({ lean: async () => invoices }) }) })) };
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/maintenance')[1];
+  const res = response();
+  await handler({ query: { kind: 'recurring', limit: '15' } }, res);
+  expect(res.code).toBe(200);
+  expect(res.payload.records[0]).toMatchObject({
+    portfolioKind: 'recurring', history: [
+      { _id: 'visit-1', invoices: [{ _id: 'invoice-1', invoiceNumber: 'INV-5056-20261026', status: 'Paid', amount: 50 }] },
+      { _id: 'visit-2', invoices: [] }
+    ]
+  });
+});
+
 test('rent records use ledger semantics and return a paginated balance', async () => {
   const context = contextWithData();
   createFlow(context).register_portfolio_routes();

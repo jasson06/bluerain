@@ -397,6 +397,24 @@ test('permission failures do not prompt for sign-in or replay the operation', as
     expect(context.fetch).toHaveBeenCalledTimes(1);
 });
 
+test.each(['request', 'recurring'])('portfolio %s maintenance opens in card view', type => {
+    const source = read('property-management/js/portfolio-dashboard.js');
+    const start = source.indexOf('function setPortfolioWorkspaceMode(');
+    const end = source.indexOf('\nfunction ', start + 1);
+    const state = { portfolioMaintenanceType: type, portfolioMaintenanceView: 'list' };
+    const renderUnifiedPortfolioWorkspace = jest.fn();
+    const context = vm.createContext({
+        state, renderUnifiedPortfolioWorkspace,
+        document: { getElementById: () => null },
+        presetPortfolioMaintenanceStatusFilters: jest.fn(), scrollPortfolioTabsBelowToolbar: jest.fn()
+    });
+    vm.runInContext(source.slice(start, end), context);
+    context.setPortfolioWorkspaceMode('maintenance');
+    expect(state.portfolioMaintenanceType).toBe(type);
+    expect(state.portfolioMaintenanceView).toBe('card');
+    expect(renderUnifiedPortfolioWorkspace).toHaveBeenCalledTimes(1);
+});
+
 test.each(['card', 'list'])('deleting a request fills its %s page without replacing remaining request nodes or drafts', view => {
     const source = read('property-management/js/portfolio-dashboard.js');
     const functions = source.slice(source.indexOf('function filterPortfolioMaintenanceWorkspaceItems('), source.indexOf('function renderPortfolioMaintenanceWorkspace('));
