@@ -564,7 +564,7 @@ module.exports = function createFlow(serverContext) {
           { path: 'assignedVendor', select: 'name email phone trade specialty' }
         ]
       });
-      if (kind === 'recurring') result.records = await withMaintenanceInvoices(serverContext.Invoice, result.records);
+      result.records = await withMaintenanceInvoices(serverContext.Invoice, result.records);
       result.records = result.records.map(record => ({ ...record, portfolioKind: kind }));
       return res.json(result);
     } catch (error) {

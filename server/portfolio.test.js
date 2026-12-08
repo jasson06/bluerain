@@ -140,6 +140,29 @@ test('recurring maintenance keeps its own pending status filter', async () => {
   });
 });
 
+test('paginated portfolio maintenance requests include their matching invoices', async () => {
+  const context = contextWithData();
+  context.MaintenanceRequest = model([
+    { _id: 'request-1', linkedEstimateId: 'estimate-1', linkedEstimateItemId: 'item-1' },
+    { _id: 'request-2' }
+  ]);
+  const invoices = [{
+    _id: 'invoice-1', invoiceNumber: 'INV-123', status: 'Paid',
+    lineItems: [{ estimateId: 'estimate-1', itemId: 'item-1', total: 50 }]
+  }];
+  context.Invoice = { find: jest.fn(() => ({ select: () => ({ sort: () => ({ lean: async () => invoices }) }) })) };
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/maintenance')[1];
+  const res = response();
+  await handler({ query: { kind: 'request', limit: '15' } }, res);
+  expect(res.code).toBe(200);
+  expect(res.payload.records).toMatchObject([
+    { _id: 'request-1', portfolioKind: 'request', invoices: [{ _id: 'invoice-1', invoiceNumber: 'INV-123', status: 'Paid', amount: 50 }] },
+    { _id: 'request-2', portfolioKind: 'request', invoices: [] }
+  ]);
+  expect(res.payload.pagination.total).toBe(2);
+});
+
 test('paginated portfolio recurring maintenance includes invoices for each completion', async () => {
   const context = contextWithData();
   context.MaintenanceSchedule = model([{

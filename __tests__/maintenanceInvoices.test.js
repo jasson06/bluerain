@@ -337,8 +337,8 @@ test('completed date entries show their invoice number and status without nestin
       { _id: 'not-invoiced', completedAt: '2026-10-10', invoices: [] }
     ]
   });
-  expect(html).toContain('Invoice &lt;VISIT&gt; &middot; Pending');
-  expect(html).not.toContain('Invoice <VISIT>');
+  expect(html).toContain('&ndash; &lt;VISIT&gt; Pending');
+  expect(html).not.toContain('<VISIT>');
   expect((html.match(/class="rm-date-invoice"/g) || [])).toHaveLength(1);
   expect(html).not.toContain('<a ');
 });
