@@ -837,7 +837,7 @@ document.getElementById('addScheduleBtn').addEventListener('click', async () => 
   form.querySelector('button[type="submit"]').textContent = 'Create Schedule';
   document.getElementById('customIntervalGroup').style.display = 'none';
   await populateScheduleVendorSelect();
-  await populateScheduleUnitSelect(); // <-- Add this line
+  await prepareSchedulePropertySelection();
   openModal('addScheduleModal');
 });
 
@@ -853,7 +853,7 @@ document.getElementById('addScheduleBtn').addEventListener('click', async () => 
   form.querySelector('button[type="submit"]').textContent = 'Create Schedule';
   document.getElementById('customIntervalGroup').style.display = 'none';
   await populateScheduleVendorSelect();
-  await populateScheduleUnitSelect();
+  await prepareSchedulePropertySelection();
 
   // Reset form submit handler to default create logic
   form.onsubmit = async function(e) {
@@ -873,7 +873,9 @@ document.getElementById('addScheduleBtn').addEventListener('click', async () => 
     showLoader();
     try {
     const payload = { title, description, frequency, intervalDays, startDate, assignedVendor: vendorValue, unitId, status, cost };
-      const res = await fetch(`/api/properties/${state.currentProperty._id}/maintenance-schedules`, {
+      const projectId = document.getElementById('scheduleProperty').value;
+      if (!projectId) throw new Error('Property is required');
+      const res = await fetch(`/api/properties/${projectId}/maintenance-schedules`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -881,7 +883,13 @@ document.getElementById('addScheduleBtn').addEventListener('click', async () => 
       if (!res.ok) throw new Error('Failed to create schedule');
       closeModal('addScheduleModal');
       showNotification('Schedule created!', 'success');
-      await loadMaintenanceSchedules();
+      if (state.currentProperty && String(state.currentProperty._id) === String(projectId)) {
+        await loadMaintenanceSchedules();
+      }
+      invalidatePortfolioPageCache?.('maintenance');
+      if (state.portfolioMode && state.portfolioWorkspaceMode === 'maintenance') {
+        await renderUnifiedPortfolioWorkspace(false);
+      }
       form.dataset.editMode = 'false';
       form.dataset.scheduleId = '';
       form.querySelector('button[type="submit"]').textContent = 'Create Schedule';

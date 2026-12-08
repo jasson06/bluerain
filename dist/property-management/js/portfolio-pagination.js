@@ -24,6 +24,7 @@
         if (/^\d{4}-(0[1-9]|1[0-2])$/.test(params.get('month') || '')) {
             state.portfolioRentMonth = params.get('month');
         }
+
         const days = Number(params.get('days'));
         if ([30, 60, 90].includes(days)) {
             const upcomingPeriod = document.getElementById('portfolioUpcomingPeriod');
@@ -41,6 +42,97 @@
             presetPortfolioMaintenanceStatusFilters(params.get('filter') || 'in-progress', params.get('filter') || 'pending');
         }
     };
+
+    function tableHeaderLabel(row, index) {
+        const header = row.closest('table')?.querySelectorAll('thead th')[index];
+        return header?.textContent.trim() || '';
+    }
+
+    function markCompactRow(row, mode, primaryIndex, secondaryIndexes, statusIndex, summaryIndex, detailIndexes) {
+        row.classList.add('portfolio-mobile-summary-row', `portfolio-mobile-summary-${mode}`);
+        row.tabIndex = 0;
+        if (detailIndexes.length) row.setAttribute('aria-expanded', 'false');
+        const cells = [...row.children];
+        const selectionCell = cells.find(cell => cell.querySelector('input[type="radio"]'));
+        selectionCell?.classList.add('portfolio-mobile-selection');
+        cells[primaryIndex]?.classList.add('portfolio-mobile-primary');
+        secondaryIndexes.forEach(index => cells[index]?.classList.add('portfolio-mobile-secondary'));
+        if (statusIndex != null) cells[statusIndex]?.classList.add('portfolio-mobile-status');
+        if (summaryIndex != null) cells[summaryIndex]?.classList.add('portfolio-mobile-summary-value');
+        detailIndexes.forEach(index => cells[index]?.classList.add('portfolio-mobile-detail'));
+        cells.forEach((cell, index) => {
+            if (!cell.dataset.label && cell !== cells[primaryIndex] && index !== summaryIndex && index !== statusIndex) {
+                cell.dataset.label = tableHeaderLabel(row, index);
+            }
+        });
+        if (!detailIndexes.length) return;
+        const toggle = () => {
+            if (window.innerWidth > 900) return;
+            const expanded = row.dataset.mobileExpanded !== 'true';
+            row.dataset.mobileExpanded = String(expanded);
+            row.setAttribute('aria-expanded', String(expanded));
+        };
+        row.addEventListener('click', event => {
+            if (event.target.closest('button,a,input,select,textarea')) return;
+            if (window.innerWidth <= 900 && mode === 'applications') {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            toggle();
+        }, mode === 'applications');
+        row.addEventListener('keydown', event => {
+            if (event.target !== row || !['Enter', ' '].includes(event.key)) return;
+            if (window.innerWidth > 900) return;
+            event.preventDefault();
+            if (mode === 'applications') event.stopImmediatePropagation();
+            toggle();
+        }, mode === 'applications');
+    }
+
+    function setupPortfolioCompactMobileRows(mode) {
+        const table = document.querySelector('#portfolioComparisonTable .portfolio-performance-table');
+        if (!table) return;
+        table.classList.add('portfolio-mobile-summary-table');
+        if (mode === 'vacant') {
+            table.querySelectorAll('tbody tr').forEach(row => markCompactRow(row, mode, 0, [1, 3], 2, 4, [5, 6, 7]));
+        } else if (mode === 'upcoming') {
+            table.querySelectorAll('tbody tr').forEach(row => markCompactRow(row, mode, 0, [1, 2], 4, 3, []));
+        } else if (mode === 'applications') {
+            const invite = state.portfolioApplicationType === 'invite';
+            table.querySelectorAll('tbody tr').forEach(row => invite
+                ? markCompactRow(row, mode, 1, [3, 4], 5, 6, [2, 7, 8, 9])
+                : markCompactRow(row, mode, 1, [4, 5], 9, 7, [2, 3, 6, 8, 10]));
+        }
+    }
+
+    window.setupPortfolioCompactMobileRows = setupPortfolioCompactMobileRows;
+
+    function setPortfolioRentMobileRows() {
+        const table = document.querySelector('#portfolioComparisonTable .portfolio-performance-table');
+        if (!table) return;
+        table.classList.add('portfolio-rent-mobile-table');
+        const labels = ['Tenant', 'Property', 'Unit', 'Expected', 'Collected', 'Remaining', 'Status', 'Actions'];
+        table.querySelectorAll('tbody tr').forEach(row => {
+            row.classList.add('portfolio-rent-row');
+            row.setAttribute('aria-expanded', 'false');
+            row.tabIndex = 0;
+            row.querySelectorAll('td').forEach((cell, index) => {
+                if (labels[index]) cell.dataset.label = labels[index];
+            });
+            const toggle = () => {
+                if (window.innerWidth > 900) return;
+                const expanded = row.dataset.mobileExpanded !== 'true';
+                row.dataset.mobileExpanded = String(expanded);
+                row.setAttribute('aria-expanded', String(expanded));
+            };
+            row.onclick = event => { if (!event.target.closest('button,a,input,select,textarea')) toggle(); };
+            row.onkeydown = event => {
+                if (window.innerWidth > 900 || event.target !== row || !['Enter', ' '].includes(event.key)) return;
+                event.preventDefault();
+                toggle();
+            };
+        });
+    }
 
     function syncPortfolioWorkspaceUrl() {
         const mode = state.portfolioWorkspaceMode || 'properties';
@@ -343,6 +435,7 @@
             });
         }
         renderPagination(data);
+        if (['vacant', 'upcoming'].includes(mode)) setupPortfolioCompactMobileRows(mode);
     }
 
     function configureWorkspace(mode, resetFilter) {
@@ -427,6 +520,7 @@
                 legacyRenderWorkspace(false);
                 state.portfolioComparisonPage = serverPage;
                 renderPagination(data);
+                setPortfolioRentMobileRows();
             } else if (mode === 'maintenance') {
                 const records = data.records || [];
                 state.portfolioPageData.maintenance = data;
@@ -447,6 +541,7 @@
                 legacyRenderWorkspace(false);
                 state.portfolioComparisonPage = serverPage;
                 renderPagination(data);
+                setupPortfolioCompactMobileRows('applications');
             } else renderDetailRows(mode, data);
             addPortfolioPageSizeToPagination();
         } catch (error) {

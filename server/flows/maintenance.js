@@ -335,6 +335,16 @@ serverContext.app.put('/api/properties/:propertyId/maintenance/:requestId', serv
     const previousCost = Number.isFinite(Number(request.cost)) ? Number(request.cost) : null;
     const previousScheduledFor = request.scheduledFor ? new Date(request.scheduledFor).toISOString() : '';
     const previousAccessNotes = request.accessNotes || '';
+    const previousProjectId = String(request.projectId || req.params.propertyId);
+    const nextProjectId = String(req.body.projectId || previousProjectId);
+    if (!serverContext.mongoose.Types.ObjectId.isValid(nextProjectId)) {
+      return res.status(400).json({ message: 'Invalid property selection' });
+    }
+    if (nextProjectId !== previousProjectId || typeof req.body.projectId !== 'undefined') {
+      const nextProject = await serverContext.Project.findById(nextProjectId).select('_id');
+      if (!nextProject) return res.status(404).json({ message: 'Selected property not found' });
+      request.projectId = nextProject._id;
+    }
 
     // Update basic fields
     ['title','description','priority','unitId','accessNotes'].forEach(f => {
@@ -344,6 +354,22 @@ serverContext.app.put('/api/properties/:propertyId/maintenance/:requestId', serv
     });
     if (typeof req.body.accessNotes !== 'undefined' && req.body.accessNotes === '') {
       request.accessNotes = '';
+    }
+    if (Object.prototype.hasOwnProperty.call(req.body, 'unitId')) {
+      const nextUnitId = String(req.body.unitId || '').trim();
+      if (!nextUnitId) {
+        request.unitId = null;
+      } else {
+        if (!serverContext.mongoose.Types.ObjectId.isValid(nextUnitId)) {
+          return res.status(400).json({ message: 'Invalid unit selection' });
+        }
+        const unit = await serverContext.Unit.findOne({ _id: nextUnitId, projectId: nextProjectId }).select('_id');
+        if (!unit) return res.status(400).json({ message: 'The selected unit does not belong to the selected property' });
+        request.unitId = unit._id;
+      }
+    } else if (request.unitId) {
+      const currentUnitBelongs = await serverContext.Unit.exists({ _id: request.unitId, projectId: nextProjectId });
+      if (!currentUnitBelongs) request.unitId = null;
     }
 
     if (typeof req.body.assignedVendor !== 'undefined') {
@@ -492,6 +518,9 @@ serverContext.app.put('/api/properties/:propertyId/maintenance/:requestId', serv
 
     if ((request.accessNotes || '') !== previousAccessNotes) {
       (0, serverContext.appendMaintenanceSystemUpdate)(request, request.accessNotes ? 'Access instructions updated.' : 'Access instructions cleared.');
+    }
+    if (nextProjectId !== previousProjectId) {
+      (0, serverContext.appendMaintenanceSystemUpdate)(request, 'Maintenance request moved to another property.');
     }
 
     await request.save();

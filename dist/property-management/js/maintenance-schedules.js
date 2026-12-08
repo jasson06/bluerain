@@ -210,8 +210,37 @@ function getUnitsForPropertyId(propertyId) {
     });
 }
 
+async function prepareSchedulePropertySelection() {
+    const propertySelect = document.getElementById('scheduleProperty');
+    if (!propertySelect) return;
+    const currentId = String(state.currentProperty?._id || '');
+    propertySelect.innerHTML = `<option value="">Select a property</option>` + (state.properties || []).map(property =>
+        `<option value="${property._id}" ${String(property._id) === currentId ? 'selected' : ''}>${escapeHtml(property.name || 'Property')}</option>`
+    ).join('');
+    const loadUnits = async () => {
+        const propertyId = propertySelect.value;
+        if (!propertyId) {
+            document.getElementById('scheduleUnit').innerHTML = '<option value="">None</option>';
+            return;
+        }
+        let units = getUnitsForPropertyId(propertyId);
+        if (!units.length) {
+            const response = await fetch(`${API_URL}/properties/${encodeURIComponent(propertyId)}/units`);
+            if (!response.ok) throw new Error('Unable to load property units');
+            const payload = await response.json();
+            units = payload.property?.units || [];
+        }
+        const select = document.getElementById('scheduleUnit');
+        select.innerHTML = `<option value="">None</option>` + units.map(unit =>
+            `<option value="${unit._id}">Unit ${escapeHtml(unit.number || '—')}</option>`
+        ).join('');
+    };
+    propertySelect.onchange = () => loadUnits().catch(error => showNotification(error.message, 'error'));
+    if (propertySelect.value) await loadUnits();
+}
+
 // Populate units in the schedule modal
-async function populateScheduleUnitSelect(propertyId = '', selectedUnitId = '') {
+async function populateScheduleUnitSelect(propertyId = state.currentProperty?._id || '', selectedUnitId = '') {
     const select = document.getElementById('scheduleUnit');
     if (!select) return;
     const unitsSource = propertyId ? getUnitsForPropertyId(propertyId) : (state.units || []);

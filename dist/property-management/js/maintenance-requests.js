@@ -1386,6 +1386,10 @@ async function editMaintenance(requestId, options = {}) {
                                 <h2>Edit Maintenance Request</h2>
                                 <form id="editMaintenanceForm">
                                     <div class="form-group">
+                                        <label>Property</label>
+                                        <select id="editMaintenanceProperty" required></select>
+                                    </div>
+                                    <div class="form-group">
                                         <label>Title</label>
                                         <input type="text" id="editMaintenanceTitle" required>
                                     </div>
@@ -1476,6 +1480,34 @@ async function editMaintenance(requestId, options = {}) {
                 document.getElementById('editMaintenanceScheduledFor').value = formatMaintenanceDateTimeInput(request.scheduledFor);
                 document.getElementById('editMaintenanceCost').value = Number.isFinite(Number(request.cost)) ? Number(request.cost) : '';
                 document.getElementById('editMaintenanceAccessNotes').value = request.accessNotes || '';
+                const propertySelect = document.getElementById('editMaintenanceProperty');
+                propertySelect.innerHTML = (state.properties || []).map(property =>
+                    `<option value="${property._id}" ${String(property._id) === String(projectId) ? 'selected' : ''}>${escapeHtml(property.name || 'Property')}</option>`
+                ).join('');
+                const loadEditMaintenanceUnits = async selectedPropertyId => {
+                    const unitSelect = document.getElementById('editMaintenanceUnit');
+                    if (!unitSelect) return;
+                    unitSelect.disabled = true;
+                    unitSelect.innerHTML = '<option value="">Loading units…</option>';
+                    try {
+                        let units = getUnitsForPropertyId(selectedPropertyId);
+                        if (!units.length || String(selectedPropertyId) === String(state.currentProperty?._id)) {
+                            const response = await fetch(`${API_URL}/properties/${encodeURIComponent(selectedPropertyId)}/units`);
+                            if (!response.ok) throw new Error('Unable to load property units');
+                            const data = await response.json();
+                            units = data.property?.units || [];
+                        }
+                        const currentUnitId = String(request.unitId?._id || request.unitId || '');
+                        unitSelect.innerHTML = `<option value="">None</option>` + units.map(unit =>
+                            `<option value="${unit._id}" ${String(unit._id) === currentUnitId ? 'selected' : ''}>Unit ${escapeHtml(unit.number || '—')}</option>`
+                        ).join('');
+                    } finally {
+                        unitSelect.disabled = false;
+                    }
+                };
+                propertySelect.onchange = () => loadEditMaintenanceUnits(propertySelect.value).catch(error => {
+                    showNotification(error.message, 'error');
+                });
                 const currentAssignedVendorId = request.assignedVendor && (request.assignedVendor._id || request.assignedVendor);
                 await populateMaintenanceVendorSelect('editMaintenanceVendor', currentAssignedVendorId, {
                     emptyLabel: 'Unassigned',
@@ -1483,13 +1515,7 @@ async function editMaintenance(requestId, options = {}) {
                 });
 
                 // Units
-                const unitSelect = document.getElementById('editMaintenanceUnit');
-                if (unitSelect) {
-                        const currentId = request.unitId && (request.unitId._id || request.unitId);
-                    unitSelect.innerHTML = `<option value="">None</option>` + getUnitsForPropertyId(projectId)
-                            .map(u => `<option value="${u._id}" ${currentId === u._id ? 'selected' : ''}>Unit ${u.number}</option>`)
-                            .join('');
-                }
+                await loadEditMaintenanceUnits(projectId);
 
                                 // Existing photos preview with remove controls
                                 const existing = document.getElementById('existingMaintenancePhotos');
@@ -1586,6 +1612,7 @@ async function editMaintenance(requestId, options = {}) {
                                 const fd = new FormData();
                                 fd.append('title', document.getElementById('editMaintenanceTitle').value.trim());
                                 fd.append('description', document.getElementById('editMaintenanceDescription').value.trim());
+                                fd.append('projectId', document.getElementById('editMaintenanceProperty').value);
                                 fd.append('priority', document.getElementById('editMaintenancePriority').value);
                                 fd.append('status', document.getElementById('editMaintenanceStatus').value);
                 fd.append('workflowStage', document.getElementById('editMaintenanceWorkflowStage').value);
@@ -1612,10 +1639,15 @@ async function editMaintenance(requestId, options = {}) {
                                 closeModal('editMaintenanceModal');
                                 state.maintenanceRequests = (state.maintenanceRequests || []).map(item => String(item._id) === String(requestId) ? updatedRequest : item);
                                 state.portfolioMaintenance = (state.portfolioMaintenance || []).map(item => String(item._id) === String(requestId) ? updatedRequest : item);
-                                if (state.currentProperty && String(state.currentProperty._id) === String(projectId)) {
+                                const updatedPropertyId = String(updatedRequest.projectId?._id || updatedRequest.projectId || document.getElementById('editMaintenanceProperty')?.value || projectId);
+                                if (state.currentProperty && String(state.currentProperty._id) === updatedPropertyId) {
+                                        refreshPropertyMaintenanceView();
+                                } else if (state.currentProperty && String(state.currentProperty._id) === String(projectId)) {
+                                        state.maintenanceRequests = (state.maintenanceRequests || []).filter(item => String(item._id) !== String(requestId));
                                         refreshPropertyMaintenanceView();
                                 }
                                 if (options.source === 'portfolio') {
+                                    invalidatePortfolioPageCache?.('maintenance');
                                     await refreshPortfolioMaintenanceItem(requestId, 'request');
                                 }
                                 showNotification('Maintenance request updated', 'success');
