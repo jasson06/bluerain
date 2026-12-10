@@ -58,7 +58,29 @@ async function loadPortfolioPayments(force = false) {
     return all;
 }
 
-function updatePortfolioTenantAfterPayment(payment) {
+function patchPortfolioRentRows(entry, tenantId) {
+    const paid = entry.remainingRent <= .01;
+    document.querySelectorAll('#portfolioComparisonTable tr, #portfolioDetailsTbody tr').forEach(row => {
+        const marker = row.querySelector('[data-portfolio-rent-tenant]');
+        const legacy = state.currentPortfolioDetailsType === 'rent' && row.dataset.tenantId === tenantId;
+        if (!legacy && marker?.dataset.portfolioRentTenant !== tenantId) return;
+        const cells = row.cells;
+        cells[3].textContent = portfolioMoney(entry.expectedMonthly);
+        cells[4].textContent = portfolioMoney(entry.paidThisMonth);
+        if (legacy) {
+            row.dataset.balance = paid ? 'no-balance' : 'with-balance';
+            cells[3].innerHTML = entry.outOfLease ? '<span style="color:#9ca3af;">N/A</span>' : portfolioMoney(entry.expectedMonthly);
+            cells[5].innerHTML = entry.outOfLease ? '<span style="color:#9ca3af;">N/A</span>' : paid
+                ? `<span style="color:#16a34a;font-weight:600;" title="Paid in full"><i class="fas fa-circle-check" aria-hidden="true" style="margin-right:4px;"></i>${portfolioMoney(entry.remainingRent)}</span>`
+                : portfolioMoney(entry.remainingRent);
+        } else {
+            cells[5].textContent = portfolioMoney(entry.remainingRent);
+            cells[6].innerHTML = entry.outOfLease ? 'Out of lease' : paid ? '<span class="portfolio-paid-status"><i class="fas fa-circle-check"></i> Paid</span>' : entry.paidThisMonth > 0 ? 'Partial' : 'Unpaid';
+        }
+    });
+}
+
+function updatePortfolioTenantAfterPayment(payment, deferRentRefresh = false) {
     const tenantId = String(payment.tenantId?._id || payment.tenantId);
     const previous = (state.portfolioPayments || []).find(item => String(item._id) === String(payment._id));
     if (Array.isArray(state.portfolioPayments) && (state.portfolioPaymentsLoaded || state.portfolioPayments.length)) {
@@ -71,12 +93,13 @@ function updatePortfolioTenantAfterPayment(payment) {
         if (index >= 0) state.payments[index] = payment;
         else if (Array.isArray(state.payments)) state.payments.push(payment);
     }
+    if (deferRentRefresh) return;
     const now = new Date();
     const period = state.portfolioRentMonth || `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
     const [year, month] = period.split('-').map(Number);
     const date = new Date(year, month-1, 15);
-    const periodEnd = new Date(year, month, 1);
-    const payments = (state.portfolioPayments || []).filter(item => item.date && new Date(item.date) < periodEnd && new Date(item.date) <= now);
+    const paymentCutoff = new Date(now).setHours(23, 59, 59, 999);
+    const payments = (state.portfolioPayments || []).filter(item => item.date && new Date(item.date) <= paymentCutoff);
     const affected = new Set([tenantId, previous && String(previous.tenantId?._id || previous.tenantId)].filter(Boolean));
     for (const id of affected) {
         const entry = (state.portfolioTenantsWithBalance || []).find(item => String(item.tenant?._id) === id);
@@ -85,26 +108,7 @@ function updatePortfolioTenantAfterPayment(payment) {
         entry.expectedMonthly = entry.outOfLease ? 0 : totals.expected;
         entry.paidThisMonth = entry.outOfLease ? 0 : totals.paid;
         entry.remainingRent = Math.max(0, entry.expectedMonthly-entry.paidThisMonth);
-        const paid = entry.remainingRent <= .01;
-        // Keep the row and its action controls mounted, even if its status no longer matches a filter.
-        document.querySelectorAll('#portfolioComparisonTable tr, #portfolioDetailsTbody tr').forEach(row => {
-            const marker = row.querySelector('[data-portfolio-rent-tenant]');
-            const legacy = state.currentPortfolioDetailsType === 'rent' && row.dataset.tenantId === id;
-            if (!legacy && marker?.dataset.portfolioRentTenant !== id) return;
-            const cells = row.cells;
-            cells[3].textContent = portfolioMoney(entry.expectedMonthly);
-            cells[4].textContent = portfolioMoney(entry.paidThisMonth);
-            if (legacy) {
-                row.dataset.balance = paid ? 'no-balance' : 'with-balance';
-                cells[3].innerHTML = entry.outOfLease ? '<span style="color:#9ca3af;">N/A</span>' : portfolioMoney(entry.expectedMonthly);
-                cells[5].innerHTML = entry.outOfLease ? '<span style="color:#9ca3af;">N/A</span>' : paid
-                    ? `<span style="color:#16a34a;font-weight:600;" title="Paid in full"><i class="fas fa-circle-check" aria-hidden="true" style="margin-right:4px;"></i>${portfolioMoney(entry.remainingRent)}</span>`
-                    : portfolioMoney(entry.remainingRent);
-            } else {
-                cells[5].textContent = portfolioMoney(entry.remainingRent);
-                cells[6].innerHTML = entry.outOfLease ? 'Out of lease' : paid ? '<span class="portfolio-paid-status"><i class="fas fa-circle-check"></i> Paid</span>' : entry.paidThisMonth > 0 ? 'Partial' : 'Unpaid';
-            }
-        });
+        patchPortfolioRentRows(entry,id);
     }
     const entries = state.portfolioTenantsWithBalance || [];
     const expected = entries.reduce((sum, item) => sum + item.expectedMonthly, 0);
@@ -119,6 +123,37 @@ function updatePortfolioTenantAfterPayment(payment) {
     if (count) count.textContent = unpaid.length ? `${unpaid.length} tenant${unpaid.length===1?'':'s'} with balance` : 'All current month rent paid';
     if (summary) summary.textContent = `Collected ${percent}% of expected rent`;
     if (bar) bar.style.width = `${percent}%`;
+}
+
+async function refreshPortfolioRentTenant(payment) {
+    const tenantId = String(payment.tenantId?._id || payment.tenantId || '');
+    if (!tenantId) throw new Error('Payment has no tenant');
+    const now = new Date();
+    const month = state.portfolioRentMonth || `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+    const requests = state.portfolioRentRefreshRequests || (state.portfolioRentRefreshRequests = {});
+    const requestId = (requests[tenantId] || 0) + 1;
+    requests[tenantId] = requestId;
+    for (const key of Object.keys(state.portfolioPageCache || {})) {
+        if (key.startsWith('/api/portfolio/rent?')) delete state.portfolioPageCache[key];
+    }
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const response = await fetch(`${API_URL}/portfolio/rent?tenantId=${encodeURIComponent(tenantId)}&month=${encodeURIComponent(month)}&timeZone=${encodeURIComponent(timeZone)}`);
+    if (!response.ok) throw new Error('Unable to refresh tenant rent');
+    const data = await response.json();
+    const record = Array.isArray(data.records) ? data.records.find(item => String(item.tenant?._id || item._id) === tenantId) : null;
+    if (!record) throw new Error('Tenant rent record not found');
+    const expected = Number(record.expectedRent);
+    const collected = Number(record.paidThisMonth ?? record.paid);
+    const remaining = Number(record.remainingRent ?? record.outstanding);
+    if (![expected,collected,remaining].every(value => Number.isFinite(value) && value >= 0)) throw new Error('Invalid tenant rent record');
+    if (requests[tenantId] !== requestId || !state.portfolioMode || state.portfolioWorkspaceMode !== 'rent' || (state.portfolioRentMonth || month) !== month) return;
+    const entry = (state.portfolioTenantsWithBalance || []).find(item => String(item.tenant?._id) === tenantId);
+    if (!entry) return;
+    entry.expectedMonthly = expected;
+    entry.paidThisMonth = collected;
+    entry.remainingRent = remaining;
+    entry.outOfLease = record.status === 'not-due';
+    patchPortfolioRentRows(entry,tenantId);
 }
 
 async function refreshPortfolioPaymentSummary(propertyId) {
@@ -328,8 +363,8 @@ async function renderPortfolioOverview() {
 
         // Load portfolio-wide payments for current month rent comparisons
         const allPayments = await paymentsPromise;
-        const periodEnd = new Date(periodYear, periodMonthIndex + 1, 1);
-        const periodPayments = allPayments.filter(p => p.date && new Date(p.date) < periodEnd && new Date(p.date) <= now);
+        const paymentCutoff = new Date(now).setHours(23, 59, 59, 999);
+        const periodPayments = allPayments.filter(p => p.date && new Date(p.date) <= paymentCutoff);
 
         let totalUnpaidRent = 0;
         let totalExpectedRent = 0;

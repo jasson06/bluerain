@@ -143,6 +143,8 @@ function populatePaymentPropertySelect(selectedPropertyId, lockSelection) {
 function openPaymentModalForTenantAndProperty(tenantId, propertyId, lockProperty) {
     const form = document.getElementById('addPaymentForm');
     if (!form) return;
+    const activeElement = document.activeElement;
+    form.portfolioPaymentTrigger = state.portfolioMode && activeElement?.closest?.('#portfolioComparisonTable, #portfolioDetailsTbody') ? activeElement : null;
     form.reset();
     form.dataset.editMode = 'false';
     form.dataset.paymentId = '';
@@ -254,6 +256,25 @@ function updateCarryForwardVisibility() {
     if (group) group.style.display = 'none';
 }
 
+function synchronizePostedPayment(saved, propertyId) {
+    const records = Array.isArray(saved.affectedPayments) ? saved.affectedPayments : [saved.payment];
+    const merge = list => {
+        for (const payment of records) {
+            const index = list.findIndex(item => String(item._id) === String(payment._id));
+            if (index >= 0) list[index] = payment;
+            else list.push(payment);
+        }
+    };
+    if (String(state.currentProperty?._id || '') === String(propertyId) && Array.isArray(state.payments)) merge(state.payments);
+    if (Array.isArray(state.portfolioPayments) && (state.portfolioPaymentsLoaded || state.portfolioPayments.length)) merge(state.portfolioPayments);
+    if (saved.tenant?._id) {
+        for (const key of ['tenants','allTenants']) {
+            state[key] = (state[key] || []).map(tenant => String(tenant._id) === String(saved.tenant._id) ? {...tenant,...saved.tenant} : tenant);
+        }
+        state.portfolioTenantsWithBalance = (state.portfolioTenantsWithBalance || []).map(entry => String(entry.tenant?._id) === String(saved.tenant._id) ? {...entry,tenant:{...entry.tenant,...saved.tenant}} : entry);
+    }
+}
+
 // Handle add payment
 async function handleAddPayment(event) {
     event.preventDefault();
@@ -314,19 +335,43 @@ async function handleAddPayment(event) {
         if (!response.ok) throw new Error('Failed to save payment');
         const saved = await response.json();
         if (!saved.payment?._id) throw new Error('Payment saved, but the response is invalid. Refresh payments before retrying.');
-        updatePortfolioTenantAfterPayment(saved.payment);
+        const refreshRentRow = state.portfolioMode && state.portfolioWorkspaceMode === 'rent';
+        synchronizePostedPayment(saved, selectedPropertyId);
+        updatePortfolioTenantAfterPayment(saved.payment, refreshRentRow);
         invalidateCache('payments');
+        for (const key of Object.keys(state.portfolioPageCache || {})) {
+            if (/^\/api\/portfolio\/(summary|properties|tenants|rent)\?/.test(key)) delete state.portfolioPageCache[key];
+        }
+        if (String(state.currentProperty?._id || '') === String(selectedPropertyId)) state.propertyOverviewData = null;
         if (state.currentTab === 'payments' && !state.portfolioMode) {
             await refreshContent('payments');
         }
         closeModal('addPaymentModal');
+        if (refreshRentRow && form.portfolioPaymentTrigger?.isConnected) form.portfolioPaymentTrigger.focus({preventScroll:true});
+        form.portfolioPaymentTrigger = null;
         showNotification(isEdit ? 'Payment updated successfully' : 'Payment recorded successfully', 'success');
         event.target.reset();
         // Reset form mode
         form.dataset.editMode = 'false';
         form.dataset.paymentId = '';
         form.querySelector('button[type="submit"]').textContent = 'Save Payment';
-        await refreshPortfolioPaymentSummary(selectedPropertyId);
+        if (refreshRentRow) {
+            try { await refreshPortfolioRentTenant(saved.payment); }
+            catch (error) {
+                console.error('Error refreshing tenant rent:', error);
+                showNotification('Payment saved. Tenant rent could not refresh; use Refresh to update it.', 'error');
+            }
+        }
+        if (!state.portfolioMode && state.currentTab === 'propertyOverview') {
+            await renderPropertyOverview(true);
+        }
+        if (state.portfolioMode && typeof refreshPortfolioSummaryForPayment === 'function') {
+            try { await refreshPortfolioSummaryForPayment(); }
+            catch (error) {
+                console.error('Error refreshing portfolio summary:', error);
+                showNotification('Payment saved. Portfolio summary could not refresh; use Refresh to update it.', 'error');
+            }
+        } else await refreshPortfolioPaymentSummary(selectedPropertyId);
     } catch (error) {
         console.error('Error saving payment:', error);
         showNotification(error.message || 'Error saving payment', 'error');

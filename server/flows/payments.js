@@ -521,7 +521,7 @@ serverContext.app.post('/api/properties/:propertyId/payments', async (req, res) 
   let overrideLateApplied = false;
 
   // Default: rent logic (compute expected amount before credits)
-  if (applyTo === 'rent' && type === 'rent') {
+  if (applyTo === 'rent' && type !== 'hub') {
       // Prorate base rent for the first month based on tenant.leaseStart; otherwise full monthly charges
       expectedAmount = (0, serverContext.computeExpectedRentForMonth)(tenant, chargeDate, 'rent');
 
@@ -566,16 +566,8 @@ serverContext.app.post('/api/properties/:propertyId/payments', async (req, res) 
     // Handle different applyTo behaviors
     if (applyTo === 'deposit') {
       // For deposit payments, compute deposit remaining and update tenant.depositPaid
-      const expectedDeposit = Number(tenant.deposit) || 0;
-
-      // Sum previous deposit payments
-      const prevDepositPayments = (await serverContext.Payment.find({ tenantId, applyTo: 'deposit' })).filter(payment=>payment.postingStatus!=='voided');
-      const totalPrevDeposit = prevDepositPayments.reduce((s, p) => s + creditValues.appliedValue(p), 0);
-
-      // If amount not provided, assume remaining deposit
-      if (!amount) finalAmount = Math.max(0, expectedDeposit - totalPrevDeposit);
-
-      const depositBalance = expectedDeposit - (totalPrevDeposit + finalAmount);
+      let expectedDeposit = tenantLifecycle.requiredDeposit(tenant);
+      let totalPrevDeposit = 0;
 
       const payment = new serverContext.Payment({
         projectId: req.params.propertyId,
@@ -587,38 +579,57 @@ serverContext.app.post('/api/properties/:propertyId/payments', async (req, res) 
         method,
         date,
         lateFee: finalLateFee,
-        balance: depositBalance, // can be negative if overpaid (credit)
+        balance: 0,
         note: note || '',
         customType: type === 'custom' ? (customType || '').substring(0,60) : '',
         carryForward: Boolean(carryForward) && finalAmount < 0,
         appliedCredit
       });
 
-      await payment.save();
-      (0, serverContext.scheduleAutomaticQuickBooksPaymentSync)(payment);
-
-      // Update tenant.depositPaid
-      tenant.depositPaid = (tenant.depositPaid || 0) + finalAmount;
-      await tenant.save();
+      const session = await serverContext.mongoose.startSession();
+      let savedPayment, savedTenant, affectedPayments;
+      try {
+        await session.withTransaction(async () => {
+          savedTenant = await serverContext.Tenant.findById(tenantId).session(session);
+          if (!savedTenant) throw new Error('Tenant not found');
+          expectedDeposit = tenantLifecycle.requiredDeposit(savedTenant);
+          const previous = (await serverContext.Payment.find({tenantId,applyTo:'deposit'}).session(session)).filter(item => item.postingStatus !== 'voided');
+          totalPrevDeposit = previous.reduce((sum,item) => sum + creditValues.appliedValue(item),0);
+          if (amount === undefined || amount === null || amount === '') finalAmount = Math.max(0,expectedDeposit-totalPrevDeposit);
+          payment.amount = finalAmount;
+          await payment.save({session});
+          savedTenant.depositPaid = (Number(savedTenant.depositPaid) || 0) + finalAmount;
+          await savedTenant.save({session});
+          await paymentBalances.refreshTenant(tenantId,session);
+          savedPayment = await serverContext.Payment.findOne({_id:payment._id,projectId:req.params.propertyId}).session(session);
+          if (!savedPayment) throw new Error('Saved payment not found');
+          affectedPayments = await serverContext.Payment.find({tenantId,projectId:req.params.propertyId}).session(session);
+        });
+      } finally {
+        await session.endSession();
+      }
+      (0, serverContext.scheduleAutomaticQuickBooksPaymentSync)(savedPayment);
 
       return res.status(201).json({
-        payment,
+        payment:savedPayment,
+        tenant:{_id:savedTenant._id,depositPaid:savedTenant.depositPaid},
+        affectedPayments,
         calculationDetails: {
           expectedDeposit,
           totalPrevDeposit,
-          depositBalance
+          depositBalance:savedPayment.balance
         }
       });
     }
 
-    if (applyTo === 'fee') {
+    if (!['rent','deposit'].includes(applyTo)) {
       // One-off fee payment: record feeType/label, no monthly balance
       const payment = new serverContext.Payment({
         projectId: req.params.propertyId,
         tenantId,
         unitId,
         type,
-        applyTo: 'fee',
+        applyTo,
         feeType,
         feeLabel,
         periodMonth,
@@ -679,17 +690,30 @@ serverContext.app.post('/api/properties/:propertyId/payments', async (req, res) 
       appliedCredit
     });
 
-    await payment.save();
-    (0, serverContext.scheduleAutomaticQuickBooksPaymentSync)(payment);
+    const session = await serverContext.mongoose.startSession();
+    let savedPayment, affectedPayments;
+    try {
+      await session.withTransaction(async () => {
+        await payment.save({session});
+        await paymentBalances.refreshTenant(tenantId,session);
+        savedPayment = await serverContext.Payment.findOne({_id:payment._id,projectId:req.params.propertyId}).session(session);
+        if (!savedPayment) throw new Error('Saved payment not found');
+        affectedPayments = await serverContext.Payment.find({tenantId,projectId:req.params.propertyId}).session(session);
+      });
+    } finally {
+      await session.endSession();
+    }
+    (0, serverContext.scheduleAutomaticQuickBooksPaymentSync)(savedPayment);
 
     res.status(201).json({
-      payment,
+      payment:savedPayment,
+      affectedPayments,
       calculationDetails: {
         expectedAmount,
         calculatedLateFee: finalLateFee,
         totalMonthlyCharges,
-        totalPaidPreviously: totalPaid,
-        balance,
+        totalPaidPreviously: paymentsThisMonth.filter(previous => paymentBalances.comparePayments(previous,savedPayment) < 0).reduce((sum,previous) => sum + creditValues.appliedValue(previous),0),
+        balance:savedPayment.balance,
         appliedCredit
       }
     });

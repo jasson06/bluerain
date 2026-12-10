@@ -70,6 +70,24 @@ test('Coming Rent payment options include the clicked tenant and unit with popul
     expect(nodes.paymentUnit.innerHTML).not.toContain('value="other-unit"');
 });
 
+test('opening a portfolio payment remembers the row action for focus restoration', () => {
+    const {context,state,nodes,form} = setup();
+    state.properties = [{_id:'property',name:'Property'}];
+    const trigger = {closest:jest.fn(()=>({})),focus:jest.fn(),isConnected:true};
+    context.document.activeElement = trigger;
+    nodes.addPaymentForm = form;
+    nodes.paymentProperty = {value:''};
+    nodes.paymentTenant = {value:'',dispatchEvent:jest.fn()};
+    nodes.paymentUnit = {value:''};
+    nodes.paymentApplyTo = {dispatchEvent:jest.fn()};
+    nodes.paymentType = {dispatchEvent:jest.fn()};
+    context.Event = class {};
+    context.currentPaymentPeriod = () => '2020-06';
+    context.openModal = jest.fn();
+    context.openPaymentModalForTenantAndProperty('alice','property',false);
+    expect(form.portfolioPaymentTrigger).toBe(trigger);
+});
+
 test.each([false,true])('Coming Rent preselects the row tenant and unit with incomplete caches (stale: %s)', stale => {
     const {context,state,nodes,form} = setup();
     const tenant = {_id:'alice',name:'Alice',projectId:{_id:'property'},unitId:{_id:'unit',number:'101'}};
@@ -124,6 +142,141 @@ test('saving updates only the tenant row without refreshing the portfolio or los
     expect(form.reset).toHaveBeenCalled();
 });
 
+test('a deposit payment updates cached deposit paid and recalculated payment balances', async () => {
+    const {context,state,nodes,form,payment} = setup();
+    const tenant = {_id:'alice',projectId:'property',deposit:1000,depositPaid:100};
+    state.tenants = [tenant];
+    state.allTenants = [{...tenant}];
+    state.payments = [{_id:'earlier',tenantId:'alice',projectId:'property',applyTo:'deposit',balance:900}];
+    nodes.paymentApplyTo = {value:'deposit'};
+    const updatedEarlier = {...state.payments[0],balance:700};
+    const deposit = {...payment,applyTo:'deposit',balance:500};
+    context.fetch.mockResolvedValue({ok:true,json:async()=>({payment:deposit,tenant:{_id:'alice',depositPaid:500},affectedPayments:[updatedEarlier,deposit]})});
+    await context.handleAddPayment({preventDefault:jest.fn(),target:form});
+    expect(state.tenants[0].depositPaid).toBe(500);
+    expect(state.allTenants[0].depositPaid).toBe(500);
+    expect(state.payments.find(item=>item._id==='earlier').balance).toBe(700);
+    expect(state.payments.find(item=>item._id==='payment').balance).toBe(500);
+});
+
+test('a payment from property overview refreshes that overview without using the payments tab', async () => {
+    const {context,state,form} = setup();
+    state.portfolioMode = false;
+    state.currentTab = 'propertyOverview';
+    state.propertyOverviewData = {stale:true};
+    context.renderPropertyOverview = jest.fn();
+    await context.handleAddPayment({preventDefault:jest.fn(),target:form});
+    expect(state.propertyOverviewData).toBeNull();
+    expect(context.renderPropertyOverview).toHaveBeenCalledWith(true);
+    expect(context.refreshContent).not.toHaveBeenCalled();
+});
+
+test('a portfolio payment refreshes the paginated summary without rerendering the workspace', async () => {
+    const {context,state,form,payment} = setup();
+    state.portfolioWorkspaceMode = 'rent';
+    context.refreshPortfolioSummaryForPayment = jest.fn().mockResolvedValue();
+    context.fetch.mockResolvedValueOnce({ok:true,json:async()=>({payment})})
+        .mockResolvedValueOnce({ok:true,json:async()=>({records:[{_id:'alice',expectedRent:1000,paid:400,outstanding:600}]})});
+    await context.handleAddPayment({preventDefault:jest.fn(),target:form});
+    expect(context.refreshPortfolioSummaryForPayment).toHaveBeenCalledTimes(1);
+    expect(context.renderPortfolioOverview).not.toHaveBeenCalled();
+    expect(context.renderPortfolioDetails).not.toHaveBeenCalled();
+});
+
+test('a summary refresh failure does not retry or report a saved payment as failed', async () => {
+    const {context,state,form,payment} = setup();
+    state.portfolioWorkspaceMode = 'rent';
+    context.refreshPortfolioSummaryForPayment = jest.fn().mockRejectedValue(new Error('Summary unavailable'));
+    context.fetch.mockResolvedValueOnce({ok:true,json:async()=>({payment})})
+        .mockResolvedValueOnce({ok:true,json:async()=>({records:[{_id:'alice',expectedRent:1000,paid:400,outstanding:600}]})});
+    await context.handleAddPayment({preventDefault:jest.fn(),target:form});
+    expect(context.fetch).toHaveBeenCalledTimes(2);
+    expect(context.showNotification).toHaveBeenCalledWith('Payment recorded successfully','success');
+    expect(context.showNotification).toHaveBeenCalledWith('Payment saved. Portfolio summary could not refresh; use Refresh to update it.','error');
+    expect(context.renderPortfolioOverview).not.toHaveBeenCalled();
+});
+
+test('refreshes only the paid tenant from the server when the portfolio payment cache is incomplete', async () => {
+    const {context,state,rows,nodes,form,payment} = setup();
+    state.portfolioWorkspaceMode = 'rent';
+    state.portfolioPaymentsLoaded = false;
+    state.portfolioTenantsWithBalance[0].paidThisMonth = 300;
+    state.portfolioTenantsWithBalance[0].remainingRent = 700;
+    state.portfolioPageCache = {'/api/portfolio/rent?month=2020-06':{data:{}},'/api/portfolio/tenants?page=1':{data:{}},'/api/portfolio/maintenance?page=1':{data:{}}};
+    const trigger = {isConnected:true,focus:jest.fn()};
+    form.portfolioPaymentTrigger = trigger;
+    const otherRow = JSON.stringify(rows[1]);
+    context.fetch.mockResolvedValueOnce({ok:true,json:async()=>({payment})})
+        .mockResolvedValueOnce({ok:true,json:async()=>({records:[{tenant:state.portfolioTenantsWithBalance[0].tenant,expectedRent:1000,paidThisMonth:700,remainingRent:300,status:'partial'}]})});
+    await context.handleAddPayment({preventDefault:jest.fn(),target:form});
+    expect(context.fetch.mock.calls[1][0]).toBe(`/api/portfolio/rent?tenantId=alice&month=2020-06&timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`);
+    expect(state.portfolioTenantsWithBalance[0]).toMatchObject({expectedMonthly:1000,paidThisMonth:700,remainingRent:300});
+    expect(rows[0].cells[4].textContent).toBe('$700.00');
+    expect(rows[0].cells[5].textContent).toBe('$300.00');
+    expect(rows[0].cells[6].innerHTML).toBe('Partial');
+    expect(JSON.stringify(rows[1])).toBe(otherRow);
+    expect(state.portfolioComparisonPage).toBe(3);
+    expect(nodes.portfolioComparisonSearch.value).toBe('alice');
+    expect(nodes.portfolioWorkspaceFilter.value).toBe('unpaid');
+    expect(context.renderPortfolioOverview).not.toHaveBeenCalled();
+    expect(context.renderPortfolioDetails).not.toHaveBeenCalled();
+    expect(context.refreshContent).not.toHaveBeenCalled();
+    expect(trigger.focus).toHaveBeenCalledWith({preventScroll:true});
+    expect(Object.keys(state.portfolioPageCache)).toEqual(['/api/portfolio/maintenance?page=1']);
+});
+
+test('reports a row refresh failure without retrying or claiming the saved payment failed', async () => {
+    const {context,state,rows,form,payment} = setup();
+    state.portfolioWorkspaceMode = 'rent';
+    state.portfolioPaymentsLoaded = false;
+    context.fetch.mockResolvedValueOnce({ok:true,json:async()=>({payment})}).mockResolvedValueOnce({ok:false});
+    await context.handleAddPayment({preventDefault:jest.fn(),target:form});
+    expect(context.fetch).toHaveBeenCalledTimes(2);
+    expect(form.reset).toHaveBeenCalled();
+    expect(rows[0].cells[4].textContent).toBe('unchanged');
+    expect(context.showNotification).toHaveBeenCalledWith('Payment saved. Tenant rent could not refresh; use Refresh to update it.','error');
+    expect(context.renderPortfolioOverview).not.toHaveBeenCalled();
+});
+
+test('a late rent refresh does not overwrite a newly selected month', async () => {
+    const {context,state,rows,payment} = setup();
+    state.portfolioWorkspaceMode = 'rent';
+    let resolveResponse;
+    context.fetch.mockReturnValue(new Promise(resolve => {resolveResponse = resolve;}));
+    const refresh = context.refreshPortfolioRentTenant(payment);
+    state.portfolioRentMonth = '2020-07';
+    resolveResponse({ok:true,json:async()=>({records:[{_id:'alice',expectedRent:1000,paid:400,outstanding:600}]})});
+    await refresh;
+    expect(rows[0].cells[4].textContent).toBe('unchanged');
+    expect(state.portfolioTenantsWithBalance[0].paidThisMonth).toBe(0);
+});
+
+test('newer refreshes win when two payments complete out of order', async () => {
+    const {context,state,rows,payment} = setup();
+    state.portfolioWorkspaceMode = 'rent';
+    let finishFirst;
+    context.fetch.mockReturnValueOnce(new Promise(resolve => {finishFirst = resolve;}))
+        .mockResolvedValueOnce({ok:true,json:async()=>({records:[{_id:'alice',expectedRent:1000,paid:700,outstanding:300}]})});
+    const first = context.refreshPortfolioRentTenant(payment);
+    await context.refreshPortfolioRentTenant(payment);
+    finishFirst({ok:true,json:async()=>({records:[{_id:'alice',expectedRent:1000,paid:400,outstanding:600}]})});
+    await first;
+    expect(rows[0].cells[4].textContent).toBe('$700.00');
+    expect(state.portfolioTenantsWithBalance[0].remainingRent).toBe(300);
+});
+
+test('updating a row to paid preserves the row and its action controls', async () => {
+    const {context,state,rows,payment} = setup();
+    state.portfolioWorkspaceMode = 'rent';
+    context.fetch.mockResolvedValue({ok:true,json:async()=>({records:[{_id:'alice',expectedRent:1000,paid:1000,outstanding:0}]})});
+    const actionCell = rows[0].cells[7];
+    await context.refreshPortfolioRentTenant(payment);
+    expect(rows[0].cells[5].textContent).toBe('$0.00');
+    expect(rows[0].cells[6].innerHTML).toContain('Paid');
+    expect(rows[0].cells[7]).toBe(actionCell);
+    expect(rows[0].cells[7].textContent).toBe('unchanged');
+});
+
 test('upserts edited payments and keeps the selected month rather than the receipt month', () => {
     const {context,state,rows,payment} = setup();
     context.updatePortfolioTenantAfterPayment(payment);
@@ -143,6 +296,13 @@ test('excludes deposits, voids and future receipts from the selected rent month'
         context.updatePortfolioTenantAfterPayment({...payment,...change});
         expect(state.portfolioTenantsWithBalance[0].paidThisMonth).toBe(0);
     }
+});
+
+test('legacy rent rows include a later posted receipt applied to the selected month', () => {
+    const {context,state,rows,payment} = setup();
+    context.updatePortfolioTenantAfterPayment({...payment,date:'2020-07-10',periodMonth:'2020-06'});
+    expect(state.portfolioTenantsWithBalance[0]).toMatchObject({paidThisMonth:400,remainingRent:600});
+    expect(rows[0].cells[4].textContent).toBe('$400.00');
 });
 
 test('does not seed an unloaded portfolio cache with an incomplete payment list', () => {

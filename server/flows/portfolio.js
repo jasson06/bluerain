@@ -1,6 +1,7 @@
 'use strict';
 
 const tenantLifecycle = require('../tenant-lifecycle');
+const paymentDayEnd = require('../payment-day');
 const expenseAllocations = require('../property-expense-allocations');
 const withMaintenanceInvoices = require('../maintenance-invoices');
 const { parsePagination, paginatedResponse, parseSort } = require('../pagination');
@@ -52,7 +53,7 @@ module.exports = function createFlow(serverContext) {
       calendarTo = calendarDate(to);
       calendarNow = calendarDate(now);
     }
-    return { now, from, to, calendarFrom, calendarTo, calendarNow };
+    return { now, from, to, calendarFrom, calendarTo, calendarNow, paymentCutoff: paymentDayEnd(now, query.timeZone) };
   }
 
   async function lean(query, sort = null) {
@@ -138,7 +139,7 @@ module.exports = function createFlow(serverContext) {
       const historicalPayments = scoped.payments.filter(payment => {
         const date = new Date(payment.date);
         return payment.postingStatus !== 'voided' && !Number.isNaN(date.getTime()) && date < range.to
-          && date <= range.now && (payment.applyTo || 'rent') === 'rent' && idOf(payment.tenantId);
+          && date <= range.paymentCutoff && (payment.applyTo || 'rent') === 'rent' && idOf(payment.tenantId);
       });
       const periodPayments = scoped.payments.filter(payment => payment.postingStatus !== 'voided' && inRange(payment.date));
       let expectedRent = 0, rentCollected = 0, rentOutstanding = 0, periodMonths = 0, grossPotentialRent = 0;
@@ -610,13 +611,17 @@ module.exports = function createFlow(serverContext) {
       }
       const range = rangeFrom(rangeQuery);
       const filter = { ...referenceFilter(req.query), leaseStatus: 'active' };
+      if (req.query.tenantId) {
+        if (typeof req.query.tenantId !== 'string') return res.status(400).json({message:'Choose a valid tenant'});
+        filter._id = req.query.tenantId;
+      }
       if (req.query.unitId) filter.unitId = req.query.unitId;
       const tenants = await lean(serverContext.Tenant.find(filter).populate([
         { path:'projectId', select:'name address status type' },
         { path:'unitId', select:'number floor bedrooms bathrooms rent status' }
       ]));
       const tenantIds = tenants.map(tenant => tenant._id);
-      const paymentFilter = { tenantId: { $in: tenantIds }, date: { $lt: range.to } };
+      const paymentFilter = { tenantId: { $in: tenantIds }, date: { $lte: range.paymentCutoff } };
       const payments = await lean(serverContext.Payment.find(paymentFilter));
       const month = req.query.month && /^\d{4}-\d{2}$/.test(req.query.month)
         ? req.query.month : `${new Date(range.calendarTo.getFullYear(), range.calendarTo.getMonth(), 0).getFullYear()}-${String(new Date(range.calendarTo.getFullYear(), range.calendarTo.getMonth(), 0).getMonth()+1).padStart(2,'0')}`;

@@ -73,6 +73,11 @@ function updatedLeaseHistory(tenant, input) {
   return history.sort((left,right) => new Date(left.leaseStart) - new Date(right.leaseStart));
 }
 
+function requiredDeposit(tenant) {
+  return Math.max(0,Number(tenant?.deposit) || 0)
+    + Math.max(0,Number(tenant?.pets?.depositIncrease) || Number(tenant?.depositIncrease) || 0);
+}
+
 function leaseEndForCharges(tenant) {
   const dates = [tenant?.leaseEnd, tenant?.termination?.effectiveDate].filter(Boolean).map(value => new Date(value));
   return dates.length ? new Date(Math.min(...dates.map(date => date.getTime()))) : null;
@@ -144,4 +149,4 @@ function reviewedTermination(tenant, input, now = new Date()) {
   };
 }
 
-module.exports = {leaseForMonth, updatedLeaseHistory, leaseEndForCharges, isFormerTenant, isChargeableMonth, paymentPeriod, tenantMonthTotals, reviewedTermination};
+module.exports = {leaseForMonth, updatedLeaseHistory, requiredDeposit, leaseEndForCharges, isFormerTenant, isChargeableMonth, paymentPeriod, tenantMonthTotals, reviewedTermination};

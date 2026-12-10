@@ -79,7 +79,7 @@ module.exports = function paymentCredits(context) {
           const target = applyTo === 'deposit' ? 'deposit' : `rent:${period}`;
           const outstanding = applyTo === 'rent'
             ? lifecycle.tenantMonthTotals(tenant, new Date(`${period}-15T12:00:00`), tenantPayments, context.computeExpectedRentForMonth).outstanding
-            : Math.max(0, (Number(tenant.deposit) || 0) - (Number(tenant.depositPaid) || 0));
+            : Math.max(0, lifecycle.requiredDeposit(tenant) - (Number(tenant.depositPaid) || 0));
           const remaining = Math.max(0, Math.round(outstanding * 100) - (allocatedByTarget.get(target) || 0));
           if (item.amountCents > remaining) {
             const destination = applyTo === 'deposit' ? 'Security deposit (all months)'

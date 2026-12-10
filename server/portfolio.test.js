@@ -202,6 +202,36 @@ test('rent records use ledger semantics and return a paginated balance', async (
   expect(res.payload.pagination).toMatchObject({ page:1, limit:10, total:1 });
 });
 
+test('portfolio rent can query a single tenant and its applied-period payments', async () => {
+  const context = contextWithData();
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/rent')[1];
+  const res = response();
+  await handler({query:{tenantId:'tenant-1',month:'2026-05'}},res);
+  expect(res.code).toBe(200);
+  expect(context.Tenant.find).toHaveBeenCalledWith(expect.objectContaining({_id:'tenant-1',leaseStatus:'active'}));
+  expect(context.Payment.find).toHaveBeenCalledWith(expect.objectContaining({tenantId:{$in:['tenant-1']}}));
+  expect(res.payload.records[0]).toMatchObject({_id:'tenant-1',expectedRent:1000,paidThisMonth:1000,remainingRent:0});
+});
+
+test('Coming Rent includes posted tenant payments through the reporting day for their applied month', async () => {
+  jest.useFakeTimers().setSystemTime(new Date('2026-07-15T12:00:00Z'));
+  try {
+    const context = contextWithData();
+    const payments = [
+      {tenantId:'tenant-1',applyTo:'rent',date:new Date('2026-07-16T04:59:59.999Z'),periodMonth:'2026-06',amount:400},
+      {tenantId:'tenant-1',applyTo:'rent',date:new Date('2026-07-16T05:00:00Z'),periodMonth:'2026-06',amount:600}
+    ];
+    context.Payment.find = jest.fn(filter => new Query(payments.filter(payment => payment.date <= filter.date.$lte)));
+    createFlow(context).register_portfolio_routes();
+    const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/rent')[1];
+    const res = response();
+    await handler({query:{tenantId:'tenant-1',month:'2026-06',timeZone:'America/Chicago'}},res);
+    expect(res.code).toBe(200);
+    expect(res.payload.records[0]).toMatchObject({expectedRent:1000,paidThisMonth:400,remainingRent:600});
+  } finally { jest.useRealTimers(); }
+});
+
 test('coming rent excludes pending and out-of-lease tenants', async () => {
   const context = contextWithData();
   context.Tenant = model([{

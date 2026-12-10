@@ -84,10 +84,49 @@ async function setupRent(width) {
     });
     vm.runInContext(script, context);
     await context.renderUnifiedPortfolioWorkspace(false);
-    return {window, table, row, cells, attributes, legacyRender, root};
+    return {window, table, row, cells, attributes, legacyRender, root, context, state};
 }
 
 describe('portfolio compact mobile summaries', () => {
+    test('payment summary refresh updates KPI values without replacing the workspace or KPI elements', async () => {
+        const {window,context,state,root} = await setupRent(1200);
+        state.portfolioMode = true;
+        state.portfolioPageCache['/api/portfolio/summary?old'] = {data:{},savedAt:Date.now()};
+        const articles = Array.from({length:12}, () => {
+            const value = {textContent:'old'};
+            const trend = {textContent:'old',className:''};
+            return {value,trend,querySelector:selector=>selector==='.portfolio-executive-value'?value:trend};
+        });
+        const kpis = {querySelectorAll:()=>articles,innerHTML:'preserved'};
+        const amount = {textContent:'old'};
+        context.document.getElementById = id => id==='portfolioExecutiveKpis'?kpis:id==='portfolioOpenRentAmount'?amount:id==='portfolioComparisonTable'?root:null;
+        context.portfolioMoney = value => `$${Number(value || 0)}`;
+        context.fetch = jest.fn(async () => ({ok:true,json:async()=>({summary:{rentRoll:1000,expectedRent:1000,rentCollected:400,rentOutstanding:600,collectionRate:40}})}));
+        const tableBefore = root.innerHTML;
+        await window.refreshPortfolioSummaryForPayment();
+        expect(context.fetch.mock.calls[0][0]).toContain('/api/portfolio/summary?');
+        expect(articles[3].value.textContent).toBe('$400');
+        expect(articles[4].value.textContent).toBe('$600');
+        expect(amount.textContent).toBe('$600');
+        expect(kpis.innerHTML).toBe('preserved');
+        expect(root.innerHTML).toBe(tableBefore);
+        expect(state.portfolioWorkspaceMode).toBe('rent');
+        expect(state.portfolioPageCache['/api/portfolio/summary?old']).toBeUndefined();
+    });
+
+    test('an older summary response cannot replace newer portfolio totals', async () => {
+        const {window,context,state} = await setupRent(1200);
+        state.portfolioMode = true;
+        context.portfolioMoney = value => `$${Number(value || 0)}`;
+        let finishFirst;
+        context.fetch = jest.fn().mockReturnValueOnce(new Promise(resolve => {finishFirst=resolve;}))
+            .mockResolvedValueOnce({ok:true,json:async()=>({summary:{rentCollected:700}})});
+        const first = window.refreshPortfolioSummaryForPayment();
+        await window.refreshPortfolioSummaryForPayment();
+        finishFirst({ok:true,json:async()=>({summary:{rentCollected:400}})});
+        await first;
+        expect(state.portfolioSummary.rentCollected).toBe(700);
+    });
     test.each([
         ['vacant', 8, false, 0, 2, 4, [5, 6, 7]],
         ['applications', 11, false, 1, 9, 7, [2, 3, 6, 8, 10]],

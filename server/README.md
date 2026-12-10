@@ -183,6 +183,12 @@ Voiding a payment keeps its ledger record and reason, excludes it from rent,
 cash, deposit, and balance calculations, and recalculates the tenant ledger.
 Posting a replacement receipt also excludes voided receipts and their late
 fees from the prior-payment totals, so a returned payment cannot create credit.
+New rent and deposit receipts and the tenant's recalculated running payment
+balances are saved in one MongoDB transaction. Backdated receipts recalculate
+later balances in date order. The deposit includes any pet deposit increase.
+Non-rent categories retain their selected category and do not pay rent.
+Existing incorrectly categorized payments cannot be identified automatically;
+review and correct those records explicitly.
 Payments linked to QuickBooks are voided locally; their QuickBooks transaction
 must be voided separately.
 
@@ -206,7 +212,11 @@ selected-month totals in place, without rebuilding the workspace. Search, filter
 page, scroll, row selection, and notes remain undisturbed. A row that becomes paid
 stays in place until the next filter/page change or explicit refresh. Summary
 cards reload only the affected property's overview, not all portfolio sections
-or QuickBooks payments; summary failures are reported without retrying the save.
+or QuickBooks payments on the legacy view. The paginated view refreshes portfolio
+summary values in place; summary failures are reported without retrying the save.
+Coming Rent includes receipts posted through now for the selected applied month,
+including late receipts. Historical property and portfolio overview periods
+remain snapshots through their selected period end.
 
 Voided payments can be reinstated through the payment Actions menu. Reinstatement
 restores the pre-void posting status (posted for older voids), retains the void

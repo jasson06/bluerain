@@ -89,7 +89,7 @@ module.exports = function paymentBalances(serverContext) {
     } else if (payment.applyTo === 'deposit') {
       // Set balance to remaining deposit
       const tenantData = (loaded ? loaded.tenant : await serverContext.Tenant.findById(payment.tenantId));
-      const expectedDeposit = Number(tenantData.deposit) || 0;
+      const expectedDeposit = tenantLifecycle.requiredDeposit(tenantData);
       // Sum all deposit payments excluding this one (we already updated amount above)
       const otherDepositPayments = loaded ? loaded.payments.filter(p=>p.postingStatus!=='voided' && p.applyTo==='deposit' && String(p._id)!==String(payment._id)) : await serverContext.Payment.find({ tenantId: payment.tenantId, applyTo: 'deposit', _id: { $ne: payment._id } });
       const totalOther = otherDepositPayments.filter(p => p.postingStatus!=='voided' && comparePayments(p,payment) < 0).reduce((s, p) => s + credits.appliedValue(p), 0);

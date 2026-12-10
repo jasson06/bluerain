@@ -445,9 +445,13 @@ describe('former ledger retention', () => {
       const context=calculationContext();
       const saved=[];
       function Payment(data){Object.assign(this,data,{_id:'payment-a'});this.save=jest.fn(async()=>saved.push(this));}
-      Payment.find=jest.fn().mockResolvedValue([]);
+      const session={withTransaction:async callback=>callback(),endSession:async()=>{}};
+      const query=value=>({session:async()=>value,then:(resolve,reject)=>Promise.resolve(value).then(resolve,reject)});
+      Payment.find=jest.fn(()=>query(saved));
+      Payment.findOne=jest.fn(()=>query(saved[0]));
+      Payment.bulkWrite=jest.fn(async writes=>{for(const write of writes)Object.assign(saved.find(payment=>payment._id===write.updateOne.filter._id),write.updateOne.update.$set);});
       Object.assign(context,{
-        app:{post:jest.fn()},Tenant:{findById:jest.fn().mockResolvedValue(tenant)},
+        app:{post:jest.fn()},Tenant:{findById:jest.fn(()=>query(tenant))},mongoose:{startSession:async()=>session},
         Payment,scheduleAutomaticQuickBooksPaymentSync:jest.fn()
       });
       require('../server/flows/payments')(context).post_api_properties_propertyId_payments();

@@ -25,7 +25,8 @@ function tenantLeaseLedgerMonths(tenant, payments) {
     }
     const months = [];
     const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
-    const postedPayments = payments.filter(payment => payment.date && new Date(payment.date) <= new Date());
+    const paymentCutoff = new Date().setHours(23, 59, 59, 999);
+    const postedPayments = payments.filter(payment => payment.date && new Date(payment.date) <= paymentCutoff);
     while (cursor <= end) {
         if (!isTenantChargeableMonth(tenant,cursor)) {
             cursor.setMonth(cursor.getMonth() + 1);
@@ -272,8 +273,9 @@ async function saveTenantLeaseLedgerExpected(event, period, target = 'ledger', f
 function computeTenantRentBalance(tenantId) {
     const tenant = (state.tenants || []).find(t => String(t._id) === String(tenantId));
     if (!tenant) return 0;
-    const relevant = getUnifiedCurrentPropertyPayments().filter(p => String(p.tenantId) === String(tenantId) && (p.applyTo === 'rent' || p.applyTo === undefined));
     const asOf = new Date();
+    const paymentCutoff = new Date(asOf).setHours(23, 59, 59, 999);
+    const relevant = getUnifiedCurrentPropertyPayments().filter(p => String(p.tenantId?._id || p.tenantId) === String(tenantId) && (p.applyTo === 'rent' || p.applyTo === undefined) && (!p.date || new Date(p.date) <= paymentCutoff));
     const leaseStarts = [...(tenant.leaseHistory || []),tenant].map(lease => lease.leaseStart && new Date(lease.leaseStart)).filter(Boolean);
     const leaseStart = leaseStarts.length ? new Date(Math.min(...leaseStarts.map(date => date.getTime()))) : new Date(asOf.getFullYear(), asOf.getMonth(), 1);
     const leaseEnd = tenantLeaseChargeEnd(tenant);
@@ -283,7 +285,7 @@ function computeTenantRentBalance(tenantId) {
     let totalBalance = 0;
     let cursor = new Date(leaseStart.getFullYear(), leaseStart.getMonth(), 1);
     while (cursor <= asOf && (!leaseEnd || cursor <= leaseEnd)) {
-        totalBalance += computeTenantMonthTotals(tenant, cursor, relevant.filter(payment => !payment.date || new Date(payment.date) <= asOf)).outstanding;
+        totalBalance += computeTenantMonthTotals(tenant, cursor, relevant).outstanding;
         cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
     }
 

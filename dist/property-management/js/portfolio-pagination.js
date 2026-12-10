@@ -618,6 +618,40 @@
         return data;
     }
 
+    let paymentSummaryRequest = 0;
+    window.refreshPortfolioSummaryForPayment = async function refreshPortfolioSummaryForPayment() {
+        const request = ++paymentSummaryRequest;
+        const params = new URLSearchParams(portfolioRangeParams()).toString();
+        const key = `/api/portfolio/summary?${params}`;
+        for (const cachedKey of Object.keys(state.portfolioPageCache || {})) {
+            if (cachedKey.startsWith('/api/portfolio/summary?')) delete state.portfolioPageCache[cachedKey];
+        }
+        const response = await fetch(key);
+        if (!response.ok) throw new Error('Unable to load portfolio summary');
+        const data = await response.json();
+        if (request !== paymentSummaryRequest || !state.portfolioMode || new URLSearchParams(portfolioRangeParams()).toString() !== params) return;
+        const summary = data.summary || data;
+        if (!summary || typeof summary !== 'object') throw new Error('Invalid portfolio summary');
+        state.portfolioPageCache = state.portfolioPageCache || {};
+        state.portfolioPageCache[key] = {data,savedAt:Date.now()};
+        state.portfolioSummary = summary;
+        const root = document.getElementById('portfolioExecutiveKpis');
+        const elements = root?.querySelectorAll('.portfolio-executive-card') || [];
+        const cards = summaryCards(summary);
+        if (elements.length === cards.length) cards.forEach((card,index) => {
+            const value = elements[index].querySelector('.portfolio-executive-value');
+            const trend = elements[index].querySelector('.portfolio-executive-trend');
+            if (value) value.textContent = card[3];
+            if (trend) { trend.textContent = card[4]; trend.className = `portfolio-executive-trend ${card[5]}`; }
+        });
+        const amount = document.getElementById('portfolioOpenRentAmount');
+        if (amount) amount.textContent = portfolioMoney(summary.rentOutstanding);
+        const collected = document.getElementById('portfolioRentCollectedSummary');
+        if (collected) collected.textContent = `Collected ${Number(summary.collectionRate || 0).toFixed(1)}% of expected rent`;
+        const bar = document.getElementById('portfolioRentCollectedBar');
+        if (bar) bar.style.width = `${Math.max(0,Math.min(100,Number(summary.collectionRate) || 0))}%`;
+    };
+
     renderPortfolioOverview = async function renderServerPortfolioOverview() {
         setupPortfolioExecutiveControls();
         setPortfolioInitialLoadingState();

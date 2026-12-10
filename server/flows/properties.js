@@ -87,6 +87,8 @@ serverContext.app.put('/api/properties/:id/profile', async (req, res) => {
 });
 }
 
+const paymentDayEnd = require('../payment-day');
+
 function get_api_properties_id_overview() {
 // Consolidated operational snapshot for the interactive property dashboard.
 serverContext.app.get('/api/properties/:id/overview', async (req, res) => {
@@ -173,10 +175,11 @@ serverContext.app.get('/api/properties/:id/overview', async (req, res) => {
       }
     }
     const payments = [...localPeriodPayments, ...quickBooksOnlyPaymentsToDate.filter(payment => isDateWithinPeriod(payment?.date))];
+    const paymentCutoff = paymentDayEnd(now, timeZone);
     const historicalRentPayments = [...localPaymentsToDate, ...quickBooksOnlyPaymentsToDate].filter(payment => {
       if(payment.postingStatus==='voided') return false;
       const paymentDate = payment?.date ? new Date(payment.date) : null;
-      if (!paymentDate || Number.isNaN(paymentDate.getTime()) || paymentDate >= to || paymentDate > now) return false;
+      if (!paymentDate || Number.isNaN(paymentDate.getTime()) || paymentDate >= to || paymentDate > paymentCutoff) return false;
       if (!String(payment?.tenantId || '')) return false;
       return (payment.applyTo || 'rent') === 'rent';
     });
@@ -354,7 +357,7 @@ serverContext.app.get('/api/properties/:id/overview', async (req, res) => {
         return;
       }
       if (Number.isNaN(leaseStart.getTime()) || leaseStart > asOf) return;
-      const tenantPayments = historicalRentPayments.filter(payment => String(payment.tenantId?._id || payment.tenantId) === String(tenant._id) && new Date(payment.date) <= asOf);
+      const tenantPayments = historicalRentPayments.filter(payment => String(payment.tenantId?._id || payment.tenantId) === String(tenant._id));
       let totalBalance = 0;
       const tenantAging = { current: 0, days31to60: 0, days61to90: 0, days90plus: 0 };
       let cursor = new Date(leaseStart.getFullYear(), leaseStart.getMonth(), 1);
