@@ -46,6 +46,7 @@ function api() {
     const flow = createTenants(context);
     flow.patch_api_tenants_id_notes_noteId();
     flow.post_api_tenants_id_notes();
+    flow.delete_api_tenants_id_notes_noteId();
     const token = jwt.sign({ managerId }, context.JWT_SECRET);
     return { app, context, token, managerId, managerLean, tenantId, noteId, notes, lean, select, endpoint: `/api/tenants/${tenantId}/notes/${noteId}` };
 }
@@ -100,6 +101,219 @@ test('posting reports missing tenants and invalid IDs without a success fallback
     await request(app).post('/api/tenants/invalid/notes').set('Authorization', `Bearer ${token}`).send({ text: 'New note' }).expect(400);
     lean.mockResolvedValueOnce(null);
     await request(app).post(`/api/tenants/${tenantId}/notes`).set('Authorization', `Bearer ${token}`).send({ text: 'New note' }).expect(404);
+});
+
+describe('tenant note attachments', () => {
+    let files;
+    beforeEach(() => {
+        files = {
+            insertMany: jest.fn(async () => {}),
+            deleteMany: jest.fn(async () => {}),
+            findOne: jest.fn()
+        };
+        mongoose.models.TenantNoteFile = files;
+    });
+    afterEach(() => { delete mongoose.models.TenantNoteFile; });
+
+    test('uploads attachments with the note and only returns their metadata', async () => {
+        const { app, token, tenantId } = api();
+        const response = await request(app).post(`/api/tenants/${tenantId}/notes`)
+            .set('Authorization', `Bearer ${token}`)
+            .field('text', 'Lease documents')
+            .attach('attachments', Buffer.from('%PDF-1.4 test'), 'lease.pdf')
+            .attach('attachments', Buffer.from([0x50, 0x4b, 0x03, 0x04]), 'letter.docx')
+            .expect(200);
+        const documents = files.insertMany.mock.calls[0][0];
+        const note = response.body.notes[2];
+        expect(note.text).toBe('Lease documents');
+        expect(note.attachments.map(item => item.name)).toEqual(['lease.pdf', 'letter.docx']);
+        expect(note.attachments[0].fileId).toBe(String(documents[0]._id));
+        expect(note.attachments[0]).not.toHaveProperty('data');
+        expect(String(documents[0].noteId)).toBe(note._id);
+        expect(documents[0].data.toString()).toBe('%PDF-1.4 test');
+    });
+
+    test('generates a small photo thumbnail without returning the original image', async () => {
+        const { app, token, tenantId } = api();
+        const image = await require('sharp')({ create: { width: 400, height: 300, channels: 3, background: '#ff0000' } }).png().toBuffer();
+        const response = await request(app).post(`/api/tenants/${tenantId}/notes`)
+            .set('Authorization', `Bearer ${token}`)
+            .field('text', 'Photo')
+            .attach('attachments', image, 'photo.png')
+            .expect(200);
+        const attachment = response.body.notes[2].attachments[0];
+        expect(attachment.thumbnail).toMatch(/^data:image\/jpeg;base64,/);
+        const thumbnail = Buffer.from(attachment.thumbnail.split(',')[1], 'base64');
+        expect(await require('sharp')(thumbnail).metadata()).toMatchObject({ width: 120, height: 90 });
+        expect(attachment).not.toHaveProperty('data');
+    });
+
+    test('rejects invalid files and oversize attachments without creating a note', async () => {
+        const { app, context, token, tenantId } = api();
+        const url = `/api/tenants/${tenantId}/notes`;
+        await request(app).post(url).set('Authorization', `Bearer ${token}`)
+            .field('text', 'Note').attach('attachments', Buffer.from('not a PDF'), 'fake.pdf').expect(400);
+        await request(app).post(url).set('Authorization', `Bearer ${token}`)
+            .field('text', 'Note').attach('attachments', Buffer.alloc(5 * 1024 * 1024 + 1), 'large.pdf').expect(400);
+        expect(files.insertMany).not.toHaveBeenCalled();
+        expect(context.Tenant.findByIdAndUpdate).not.toHaveBeenCalled();
+    });
+
+    test('removes uploaded files if the tenant does not exist', async () => {
+        const { app, token, tenantId, lean } = api();
+        lean.mockResolvedValueOnce(null);
+        await request(app).post(`/api/tenants/${tenantId}/notes`).set('Authorization', `Bearer ${token}`)
+            .field('text', 'Note').attach('attachments', Buffer.from('%PDF-1.4 test'), 'lease.pdf').expect(404);
+        expect(files.deleteMany).toHaveBeenCalledWith({ tenantId, noteId: expect.any(mongoose.Types.ObjectId) });
+    });
+
+    test('deleting a note also deletes its attachments', async () => {
+        const { app, context, tenantId, noteId } = api();
+        context.Tenant.findByIdAndUpdate.mockReturnValue({ select: () => ({ lean: async () => ({ notesHistory: [] }) }) });
+        await request(app).delete(`/api/tenants/${tenantId}/notes/${noteId}`).expect(200);
+        expect(files.deleteMany).toHaveBeenCalledWith({ tenantId, noteId });
+    });
+
+    test('serves attachments only to managers and only when linked to the requested note', async () => {
+        const { app, context, token, tenantId, noteId } = api();
+        const fileId = String(new mongoose.Types.ObjectId());
+        const url = `/api/tenants/${tenantId}/notes/${noteId}/attachments/${fileId}`;
+        context.Tenant.exists = jest.fn(async () => true);
+        files.findOne.mockResolvedValue({ mime: 'application/pdf', data: Buffer.from('%PDF-1.4') });
+        await request(app).get(url).expect(401);
+        const response = await request(app).get(url).set('Authorization', `Bearer ${token}`).expect(200);
+        expect(response.headers['content-type']).toContain('application/pdf');
+        expect(response.headers['x-content-type-options']).toBe('nosniff');
+        expect(response.body.toString()).toBe('%PDF-1.4');
+        expect(context.Tenant.exists).toHaveBeenCalledWith({
+            _id: tenantId, notesHistory: { $elemMatch: { _id: noteId, 'attachments.fileId': fileId } }
+        });
+        expect(files.findOne).toHaveBeenCalledWith({ _id: fileId, tenantId, noteId });
+        context.Tenant.exists.mockResolvedValueOnce(false);
+        await request(app).get(url).set('Authorization', `Bearer ${token}`).expect(404);
+        expect(files.findOne).toHaveBeenCalledTimes(1);
+    });
+});
+
+test.each(['property', 'portfolio'])('%s tenant card posts attachments and updates the notes without reloading', async mode => {
+    const source = fs.readFileSync(path.join(__dirname, '../dist/property-management/js/tenants.js'), 'utf8');
+    const input = { value: 'A photo' };
+    const attachment = new Blob(['image'], { type: 'image/png' });
+    const fileInput = { files: [attachment], value: 'photo.png' };
+    const button = {};
+    const label = { textContent: 'photo.png' };
+    const selection = { hidden: false, querySelector: () => label };
+    const messages = { innerHTML: '', scrollHeight: 100, scrollTop: 0 };
+    const count = { textContent: '0' };
+    const badge = { innerHTML: '' };
+    const card = { querySelector: selector => ({
+        '.tenant-card-thread .maintenance-thread-messages': messages,
+        '[data-tenant-card-note-count]': count,
+        '.portfolio-note-count': badge
+    })[selector] };
+    const form = {
+        dataset: {},
+        closest: () => card,
+        querySelector: selector => selector === 'input[name="message"]' ? input : selector === 'input[name="attachments"]' ? fileInput : selector === '.tenant-note-attachment-selection' ? selection : button
+    };
+    fileInput.form = form;
+    const notes = [{ _id: 'note-a', text: 'A photo', authorName: 'Manager', attachments: [{ fileId: 'file-a', name: 'photo.png', mime: 'image/png' }] }];
+    const context = vm.createContext({
+        state: {
+            tenants: [{ _id: 'tenant-a' }], allTenants: [{ _id: 'tenant-a' }],
+            portfolioWorkspaceMode: mode === 'portfolio' ? 'tenants' : 'properties',
+            portfolioTenantView: 'grid',
+            portfolioPageCache: { '/api/portfolio/tenants?page=1': {}, '/api/portfolio/rent?page=1': {} },
+            portfolioNotesContext: { type: 'tenant', id: 'tenant-a' }
+        },
+        FormData, console,
+        managerSessionRequest: jest.fn(async () => ({ ok: true, json: async () => ({ notes }) })),
+        escapeHtml: value => String(value),
+        invalidateCache: jest.fn(), renderPortfolioNotesPanel: jest.fn(),
+        renderTenants: jest.fn(), renderUnifiedPortfolioWorkspace: jest.fn(), showNotification: jest.fn()
+    });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/property-management/js/notes.js'), 'utf8'), context);
+    context.renderPortfolioNotesPanel = jest.fn();
+    vm.runInContext(source.slice(source.indexOf('async function sendTenantCardNote('), source.indexOf('async function deleteTenantCardNote(')), context);
+    await context.sendTenantCardNote({ preventDefault() {}, currentTarget: form }, 'tenant-a');
+    const options = context.managerSessionRequest.mock.calls[0][1];
+    expect(options.body.get('text')).toBe('A photo');
+    expect(options.body.getAll('attachments')).toHaveLength(1);
+    expect(options.headers).toBeUndefined();
+    expect(messages.innerHTML).toContain('A photo');
+    expect(messages.innerHTML).toContain('photo.png');
+    expect(messages.scrollTop).toBe(100);
+    expect(count.textContent).toBe(1);
+    expect(badge.innerHTML).toContain('1');
+    expect(input.value).toBe('');
+    expect(fileInput.value).toBe('');
+    expect(context.state.tenants[0].notesHistory).toEqual(notes);
+    expect(context.state.allTenants[0].notesHistory).toEqual(notes);
+    expect(context.state.portfolioPageCache['/api/portfolio/tenants?page=1']).toBeUndefined();
+    expect(context.state.portfolioPageCache['/api/portfolio/rent?page=1']).toBeDefined();
+    expect(context.renderPortfolioNotesPanel).toHaveBeenCalled();
+    expect(context.renderTenants).not.toHaveBeenCalled();
+    expect(context.renderUnifiedPortfolioWorkspace).not.toHaveBeenCalled();
+    expect(context.showNotification).not.toHaveBeenCalled();
+});
+
+test('a failed card note keeps the draft and existing messages', async () => {
+    const source = fs.readFileSync(path.join(__dirname, '../dist/property-management/js/tenants.js'), 'utf8');
+    const input = { value: 'Draft' };
+    const fileInput = { files: [], value: '' };
+    const messages = { innerHTML: 'Existing notes' };
+    const form = {
+        dataset: {},
+        closest: () => ({ querySelector: () => messages }),
+        querySelector: selector => selector === 'input[name="message"]' ? input : selector === 'input[name="attachments"]' ? fileInput : {}
+    };
+    const context = vm.createContext({
+        state: { tenants: [], allTenants: [] }, console: { error: jest.fn() },
+        managerSessionRequest: jest.fn(async () => ({ ok: false, json: async () => ({ message: 'Upload failed' }) })),
+        showNotification: jest.fn(), renderTenants: jest.fn(), renderUnifiedPortfolioWorkspace: jest.fn()
+    });
+    vm.runInContext(source.slice(source.indexOf('async function sendTenantCardNote('), source.indexOf('async function deleteTenantCardNote(')), context);
+    await context.sendTenantCardNote({ preventDefault() {}, currentTarget: form }, 'tenant-a');
+    expect(input.value).toBe('Draft');
+    expect(messages.innerHTML).toBe('Existing notes');
+    expect(context.showNotification).toHaveBeenCalledWith('Upload failed', 'error');
+    expect(context.renderUnifiedPortfolioWorkspace).not.toHaveBeenCalled();
+});
+
+test.each([
+    ['image/jpeg', 'img'],
+    ['application/pdf', 'iframe']
+])('opens %s attachments in a full-screen dialog and releases the preview', async (mime, tag) => {
+    const nodes = [];
+    const document = {
+        createElement: jest.fn(type => {
+            const node = {
+                type, children: [], setAttribute: jest.fn(),
+                append(...items) { this.children.push(...items); },
+                addEventListener(name, handler) { this[name] = handler; },
+                showModal: jest.fn(), remove: jest.fn()
+            };
+            nodes.push(node);
+            return node;
+        }),
+        body: { append: jest.fn() }
+    };
+    const url = { createObjectURL: jest.fn(() => 'blob:preview'), revokeObjectURL: jest.fn() };
+    const button = { dataset: { tenantId: 'tenant', noteId: 'note', fileId: 'file', fileName: 'file', fileMime: mime }, focus: jest.fn() };
+    const context = vm.createContext({
+        document, URL: url, console,
+        managerSessionRequest: jest.fn(async () => ({ ok: true, blob: async () => new Blob(['content']) })),
+        showNotification: jest.fn()
+    });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/property-management/js/notes.js'), 'utf8'), context);
+    await context.openTenantNoteAttachment(button);
+    const dialog = nodes.find(node => node.type === 'dialog');
+    expect(dialog.className).toBe('tenant-note-preview');
+    expect(dialog.showModal).toHaveBeenCalled();
+    expect(dialog.children[1]).toMatchObject({ type: tag, src: 'blob:preview' });
+    dialog.close();
+    expect(url.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+    expect(button.focus).toHaveBeenCalled();
 });
 
 test('editing a tenant note changes only its text and preserves its ID, timestamp, and other notes', async () => {
@@ -306,7 +520,8 @@ test.each(['card', 'sidebar', 'drawer'])('%s tenant note posting uses the manage
     const submit = {};
     const form = {
         dataset: {},
-        querySelector: selector => selector.startsWith('input') ? input : submit,
+        closest: () => null,
+        querySelector: selector => selector === 'input[name="attachments"]' ? null : selector.startsWith('input') ? input : submit,
         addEventListener: jest.fn()
     };
     let drawerSubmit;
@@ -319,7 +534,7 @@ test.each(['card', 'sidebar', 'drawer'])('%s tenant note posting uses the manage
         },
         document: { getElementById: () => ({ addEventListener: (name, handler) => { drawerSubmit = handler; } }) },
         managerSessionRequest: jest.fn(async () => ({ ok: true, json: async () => ({ notes }) })),
-        fetch: jest.fn(), console: { error: jest.fn() }, showNotification: jest.fn(),
+        fetch: jest.fn(), console: { error: jest.fn() }, showNotification: jest.fn(), invalidateCache: jest.fn(),
         localStorage: { getItem: () => 'Different Viewer' },
         renderTenants: jest.fn(), renderUnifiedPortfolioWorkspace: jest.fn(),
         renderNotesDrawerMessages: jest.fn(), setNotesDrawerLoading: jest.fn()

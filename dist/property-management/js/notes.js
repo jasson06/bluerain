@@ -3,6 +3,125 @@
 
 // ===== Notes Drawer Logic (Applications, Invites & Tenants) =====
 
+function renderTenantNoteAttachmentControls() {
+    return `<label class="tenant-note-attach" title="Attach files"><i class="fas fa-paperclip" aria-hidden="true"></i><span class="sr-only">Attach PDF, JPG, PNG or Word files (up to 5 files, 5 MB each)</span><input type="file" name="attachments" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" multiple onchange="updateTenantNoteAttachmentSelection(this)"></label><div class="tenant-note-attachment-selection" hidden><span aria-live="polite"></span> <button type="button" onclick="clearTenantNoteAttachments(this)">Remove attachments</button></div>`;
+}
+
+function updateTenantNoteAttachmentSelection(input) {
+    const selection = input.form.querySelector('.tenant-note-attachment-selection');
+    const label = selection.querySelector('span');
+    const files = Array.from(input.files);
+    if (files.length > 5 || files.some(file => file.size > 5 * 1024 * 1024)) {
+        input.value = '';
+        label.textContent = '';
+        selection.hidden = true;
+        showNotification('Choose up to 5 files, each no larger than 5 MB.', 'error');
+        return;
+    }
+    label.textContent = files.map(file => file.name).join(', ');
+    selection.hidden = !files.length;
+}
+
+function clearTenantNoteAttachments(button) {
+    const input = button.form.querySelector('input[name="attachments"]');
+    input.value = '';
+    updateTenantNoteAttachmentSelection(input);
+}
+
+function renderTenantNoteAttachments(tenantId, note) {
+    if (!note._id || !Array.isArray(note.attachments) || !note.attachments.length) return '';
+    return `<div class="tenant-note-attachments">${note.attachments.map(file => {
+        const thumbnail = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(file.thumbnail || '') ? `<img src="${file.thumbnail}" alt="">` : '<i class="fas fa-file" aria-hidden="true"></i>';
+        const action = file.mime === 'application/msword' || file.mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ? 'Download' : 'Preview';
+        return `<button type="button" class="tenant-note-attachment" data-tenant-id="${escapeHtml(tenantId)}" data-note-id="${escapeHtml(note._id)}" data-file-id="${escapeHtml(file.fileId)}" data-file-name="${escapeHtml(file.name)}" data-file-mime="${escapeHtml(file.mime)}" title="${action} ${escapeHtml(file.name)}" onclick="openTenantNoteAttachment(this)">${thumbnail}<span>${escapeHtml(file.name)}</span><small>${action}</small></button>`;
+    }).join('')}</div>`;
+}
+
+function renderTenantCardNotes(tenantId, notes) {
+    if (!notes.length) return '<div style="font-size:0.84rem;color:#64748b;padding:8px;border:1px dashed #cbd5e1;border-radius:8px;background:#fff;">No notes yet. Start the conversation below.</div>';
+    return notes.slice().sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0)).slice(-8).map(note => {
+        const noteId = note._id || '';
+        const author = note.authorName || note.createdByName || note.managerName || note.createdBy || note.managerId || (note.authorRole === 'tenant' ? 'Tenant' : 'Management');
+        const timestamp = note.createdAt ? new Date(note.createdAt).toLocaleString('en-US') : '';
+        const border = note.authorRole === 'tenant' ? '#bfdbfe' : '#bbf7d0';
+        const background = note.authorRole === 'tenant' ? '#eff6ff' : '#ecfdf5';
+        const deleteButton = noteId ? `<button type="button" class="tenant-card-note-delete" data-tenant-id="${escapeHtml(tenantId)}" data-note-id="${escapeHtml(noteId)}" onclick="deleteTenantCardNote(this.dataset.tenantId, this.dataset.noteId, event)" title="Delete note" aria-label="Delete note"><i class="fas fa-trash" aria-hidden="true"></i></button>` : '';
+        return `<div class="tenant-card-note" data-note-id="${escapeHtml(noteId)}"><div class="tenant-card-note-bubble" style="border:1px solid ${border};background:${background};">
+            ${renderTenantNoteEditButton(tenantId, noteId)}${deleteButton}
+            <div style="font-weight:700;font-size:0.8rem;color:#0f172a;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;"><span>${escapeHtml(author)}</span><span style="font-weight:500;color:#64748b;">${escapeHtml(timestamp)}</span></div>
+            <div data-tenant-note-text data-tenant-id="${escapeHtml(tenantId)}" data-note-id="${escapeHtml(noteId)}" style="font-size:0.84rem;color:#475569;margin-top:3px;white-space:pre-line;">${escapeHtml(note.text || note.note || note.content || '')}</div>
+            ${renderTenantNoteAttachments(tenantId, note)}
+        </div></div>`;
+    }).join('');
+}
+
+function updateTenantCardNotes(tenantId, notes, card, scrollToEnd = false) {
+    state.tenants = (state.tenants || []).map(tenant =>
+        String(tenant._id) === String(tenantId) ? { ...tenant, notesHistory: notes } : tenant
+    );
+    state.allTenants = (state.allTenants || []).map(tenant =>
+        String(tenant._id) === String(tenantId) ? { ...tenant, notesHistory: notes } : tenant
+    );
+    for (const key of Object.keys(state.portfolioPageCache || {})) {
+        if (key.startsWith('/api/portfolio/tenants?')) delete state.portfolioPageCache[key];
+    }
+    invalidateCache('tenants');
+    const messages = card?.querySelector('.tenant-card-thread .maintenance-thread-messages');
+    if (messages) {
+        messages.innerHTML = renderTenantCardNotes(tenantId, notes);
+        if (scrollToEnd) messages.scrollTop = messages.scrollHeight;
+    }
+    const count = card?.querySelector('[data-tenant-card-note-count]');
+    if (count) count.textContent = notes.length;
+    const badge = card?.querySelector('.portfolio-note-count');
+    if (badge) badge.innerHTML = `<i class="fas fa-note-sticky"></i> ${notes.length}`;
+    if (state.portfolioNotesContext?.type === 'tenant' && String(state.portfolioNotesContext.id) === String(tenantId)) renderPortfolioNotesPanel();
+    if (state.notesDrawerContext?.type === 'tenant' && String(state.notesDrawerContext.id) === String(tenantId)) renderNotesDrawerMessages(notes);
+}
+
+async function openTenantNoteAttachment(button) {
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+        const { tenantId, noteId, fileId, fileName, fileMime } = button.dataset;
+        const response = await managerSessionRequest(`/api/tenants/${encodeURIComponent(tenantId)}/notes/${encodeURIComponent(noteId)}/attachments/${encodeURIComponent(fileId)}`, {});
+        if (!response.ok) throw new Error('Unable to load attachment.');
+        const url = URL.createObjectURL(await response.blob());
+        if (!['image/jpeg', 'image/png', 'application/pdf'].includes(fileMime)) {
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = fileName;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            return;
+        }
+        const dialog = document.createElement('dialog');
+        dialog.className = 'tenant-note-preview';
+        const header = document.createElement('header');
+        const title = document.createElement('strong');
+        title.textContent = fileName;
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.setAttribute('aria-label', 'Close attachment preview');
+        close.textContent = 'Close';
+        close.onclick = () => dialog.close();
+        header.append(title, close);
+        const content = document.createElement(fileMime === 'application/pdf' ? 'iframe' : 'img');
+        if (fileMime === 'application/pdf') content.title = fileName;
+        else content.alt = fileName;
+        content.src = url;
+        dialog.append(header, content);
+        dialog.addEventListener('close', () => { URL.revokeObjectURL(url); dialog.remove(); button.focus(); }, { once: true });
+        document.body.append(dialog);
+        dialog.showModal();
+    } catch (error) {
+        console.error('Tenant note attachment error:', error);
+        showNotification(error.message || 'Unable to load attachment.', 'error');
+    } finally {
+        button.disabled = false;
+    }
+}
+
 function renderTenantNoteEditButton(tenantId, noteId, surface = 'tenant-card-note') {
     if (!tenantId || !noteId) return '';
     return `<button type="button" class="${surface}-edit tenant-note-edit" data-tenant-id="${escapeHtml(tenantId)}" onclick="editTenantNote(event, this)" title="Edit note" aria-label="Edit note"><i class="fas fa-pen" aria-hidden="true"></i></button>`;

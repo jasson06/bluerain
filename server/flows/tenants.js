@@ -4,6 +4,40 @@ module.exports = function createFlow(serverContext) {
 const tenantLifecycle = require('../tenant-lifecycle');
 const paymentBalances = require('../payment-balances')(serverContext);
 
+const noteUpload = require('multer')({
+  storage: require('multer').memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 5, fields: 1 }
+}).array('attachments', 5);
+
+function tenantNoteFiles() {
+  const mongoose = serverContext.mongoose;
+  return mongoose.models.TenantNoteFile || mongoose.model('TenantNoteFile', new mongoose.Schema({
+    tenantId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
+    noteId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
+    name: String,
+    mime: String,
+    data: Buffer
+  }));
+}
+
+function noteFileType(file) {
+  const name = file.originalname.toLowerCase();
+  const bytes = file.buffer;
+  if (name.endsWith('.pdf') && bytes.subarray(0, 5).toString() === '%PDF-') return 'application/pdf';
+  if (/\.(jpg|jpeg)$/.test(name) && bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return 'image/jpeg';
+  if (name.endsWith('.png') && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (name.endsWith('.docx') && bytes.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  if (name.endsWith('.doc') && bytes.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))) return 'application/msword';
+  return null;
+}
+
+function parseNoteAttachments(req, res, next) {
+  if (!req.is('multipart/form-data')) return next();
+  noteUpload(req, res, err => {
+    if (err) return res.status(400).json({ message: 'Choose up to 5 files, each no larger than 5 MB.' });
+    next();
+  });
+}
 
 function get_api_properties_propertyId_tenants() {
 // Tenant Routes
@@ -167,6 +201,7 @@ serverContext.app.delete('/api/properties/:propertyId/tenants/:tenantId', async 
 
         // Delete the tenant
         await serverContext.Tenant.findByIdAndDelete(tenantId);
+        if (tenant.notesHistory?.some(note => note.attachments?.length)) await tenantNoteFiles().deleteMany({ tenantId });
 
         // If tenant was assigned to a unit, update unit status to vacant
         if (unitId) {
@@ -183,7 +218,8 @@ serverContext.app.delete('/api/properties/:propertyId/tenants/:tenantId', async 
 
 function post_api_tenants_id_notes() {
 // Tenant Notes Routes (portfolio-level, not scoped by property)
-serverContext.app.post('/api/tenants/:id/notes', serverContext.authenticateManagerProfile, async (req, res) => {
+serverContext.app.post('/api/tenants/:id/notes', serverContext.authenticateManagerProfile, parseNoteAttachments, async (req, res) => {
+  let noteId;
   try {
     const { id } = req.params;
     if (!serverContext.mongoose.Types.ObjectId.isValid(id)) {
@@ -193,25 +229,73 @@ serverContext.app.post('/api/tenants/:id/notes', serverContext.authenticateManag
     if (!text) {
       return res.status(400).json({ message: 'Note text is required' });
     }
+    const files = req.files || [];
+    const types = files.map(noteFileType);
+    if (types.some(type => !type)) return res.status(400).json({ message: 'Attach PDF, JPG, PNG, DOC or DOCX files only.' });
     const manager = await serverContext.Manager.findById(req.profileManagerId).select('name').lean();
     if (!manager) return res.status(401).json({ message: 'Manager account not found. Sign in again.' });
     const authorName = typeof manager.name === 'string' ? manager.name.trim() : '';
     if (!authorName) return res.status(400).json({ message: 'Set your manager profile name before posting a tenant note.' });
 
+    const note = { text, authorRole: 'manager', authorName, createdAt: new Date() };
+    if (files.length) {
+      noteId = new serverContext.mongoose.Types.ObjectId();
+      note._id = noteId;
+      const documents = files.map((file, index) => ({
+        _id: new serverContext.mongoose.Types.ObjectId(), tenantId: id, noteId,
+        name: file.originalname.replace(/[\\/]/g, '_').slice(0, 255), mime: types[index], data: file.buffer
+      }));
+      note.attachments = await Promise.all(documents.map(async file => {
+        const attachment = { fileId: file._id, name: file.name, mime: file.mime };
+        if (file.mime.startsWith('image/')) {
+          try {
+            const thumbnail = await require('sharp')(file.data, { limitInputPixels: 40000000 }).rotate().resize(120, 120, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 70 }).toBuffer();
+            attachment.thumbnail = `data:image/jpeg;base64,${thumbnail.toString('base64')}`;
+          } catch (error) {
+            const invalid = new Error('Unable to read the attached image.');
+            invalid.status = 400;
+            throw invalid;
+          }
+        }
+        return attachment;
+      }));
+      await tenantNoteFiles().insertMany(documents);
+    }
     const updated = await serverContext.Tenant.findByIdAndUpdate(
       id,
-      { $push: { notesHistory: { text, authorRole: 'manager', authorName, createdAt: new Date() } } },
+      { $push: { notesHistory: note } },
       { new: true, runValidators: true }
     ).select('notesHistory').lean();
 
     if (!updated) {
+      if (noteId) await tenantNoteFiles().deleteMany({ tenantId: id, noteId });
       return res.status(404).json({ message: 'Tenant not found' });
     }
 
     return res.json({ notes: updated.notesHistory || [] });
   } catch (err) {
+    if (noteId) {
+      try { await tenantNoteFiles().deleteMany({ tenantId: req.params.id, noteId }); }
+      catch (cleanupError) { console.error('Tenant note attachment cleanup error:', cleanupError); }
+    }
     console.error('Append tenant note error:', err);
-    return res.status(500).json({ message: 'Internal server error' });
+    return res.status(err.status || 500).json({ message: err.status ? err.message : 'Internal server error' });
+  }
+});
+
+serverContext.app.get('/api/tenants/:id/notes/:noteId/attachments/:fileId', serverContext.authenticateManagerProfile, async (req, res) => {
+  try {
+    const { id, noteId, fileId } = req.params;
+    if (![id, noteId, fileId].every(value => serverContext.mongoose.Types.ObjectId.isValid(value))) return res.status(400).json({ message: 'Invalid attachment ID.' });
+    const tenant = await serverContext.Tenant.exists({ _id: id, notesHistory: { $elemMatch: { _id: noteId, 'attachments.fileId': fileId } } });
+    if (!tenant) return res.status(404).json({ message: 'Attachment not found.' });
+    const file = await tenantNoteFiles().findOne({ _id: fileId, tenantId: id, noteId });
+    if (!file) return res.status(404).json({ message: 'Attachment not found.' });
+    res.set({ 'Content-Type': file.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "sandbox; default-src 'none'" });
+    return res.send(file.data);
+  } catch (err) {
+    console.error('Tenant note attachment error:', err);
+    return res.status(500).json({ message: 'Unable to load attachment.' });
   }
 });
 }
@@ -253,6 +337,7 @@ serverContext.app.delete('/api/tenants/:id/notes/:noteId', async (req, res) => {
       return res.status(404).json({ message: 'Tenant not found' });
     }
 
+    await tenantNoteFiles().deleteMany({ tenantId: id, noteId });
     return res.json({ notes: updated.notesHistory || [] });
   } catch (err) {
     console.error('Delete tenant note error:', err);

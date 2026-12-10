@@ -1659,7 +1659,8 @@ notesHistory: [
     text: { type: String, required: true },
     authorRole: { type: String, enum: ['tenant', 'manager', 'vendor', 'system'] },
     authorName: { type: String, default: '' },
-    createdAt: { type: Date, default: Date.now }
+    createdAt: { type: Date, default: Date.now },
+    attachments: [{ fileId: mongoose.Schema.Types.ObjectId, name: String, mime: String, thumbnail: String }]
   }
 ],
   // Move-in readiness checklist (per-tenant)

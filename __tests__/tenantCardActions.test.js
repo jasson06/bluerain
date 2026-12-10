@@ -59,6 +59,12 @@ function renderCard(mode, notesHistory = []) {
             context.state.allTenants = [...context.state.tenants];
             context.state.portfolioWorkspaceMode = mode === 'property' ? 'properties' : 'tenants';
             context.state.portfolioTenantView = 'grid';
+            context.state.portfolioPageCache = {'/api/portfolio/tenants?page=1': {}, '/api/portfolio/rent?page=1': {}};
+            context.state.portfolioNotesContext = {type: 'tenant', id: 'tenant-a'};
+            context.state.notesDrawerContext = {type: 'tenant', id: 'tenant-a'};
+            context.invalidateCache = jest.fn();
+            context.renderPortfolioNotesPanel = jest.fn();
+            context.renderNotesDrawerMessages = jest.fn();
             context.confirm = jest.fn(() => true);
             context.fetch = jest.fn(async () => ({ok: true, json: async () => ({notes: [notes[1]]})}));
             context.renderTenants = jest.fn();
@@ -67,15 +73,23 @@ function renderCard(mode, notesHistory = []) {
             context.console = {error: jest.fn()};
             const button = html.match(/<button[^>]*class="tenant-card-note-delete"[^>]*>/)[0];
             const handler = button.match(/onclick="([^"]+)"/)[1];
-            const event = {preventDefault: jest.fn(), stopPropagation: jest.fn()};
-            context.deleteButton = {dataset: {tenantId: 'tenant-a', noteId: 'note-a'}};
+            const messages = {innerHTML: 'Delete this', scrollTop: 17};
+            const count = {textContent: '2'};
+            const badge = {innerHTML: '2'};
+            const card = {querySelector: selector => ({
+                '.tenant-card-thread .maintenance-thread-messages': messages,
+                '[data-tenant-card-note-count]': count,
+                '.portfolio-note-count': badge
+            })[selector]};
+            context.deleteButton = {dataset: {tenantId: 'tenant-a', noteId: 'note-a'}, closest: () => card};
+            const event = {preventDefault: jest.fn(), stopPropagation: jest.fn(), currentTarget: context.deleteButton};
             context.clickEvent = event;
             const click = () => vm.runInContext(`(function(event) { return ${handler}; }).call(deleteButton, clickEvent)`, context);
-            return {context, event, click, notes, other};
+            return {context, event, click, notes, other, messages, count, badge};
         }
 
         test('clicking the rendered trash control confirms once, deletes once, and updates the correct tenant', async () => {
-            const {context, event, click, notes, other} = setupDeletion();
+            const {context, event, click, notes, other, messages, count, badge} = setupDeletion();
             await click();
             expect(event.preventDefault).toHaveBeenCalledTimes(1);
             expect(event.stopPropagation).toHaveBeenCalledTimes(1);
@@ -85,13 +99,17 @@ function renderCard(mode, notesHistory = []) {
             expect(context.state.tenants[0].notesHistory).toEqual([notes[1]]);
             expect(context.state.allTenants[0].notesHistory).toEqual([notes[1]]);
             expect(context.state.tenants[1]).toBe(other);
-            if (mode === 'property') {
-                expect(context.renderTenants).toHaveBeenCalledTimes(1);
-                expect(context.renderUnifiedPortfolioWorkspace).not.toHaveBeenCalled();
-            } else {
-                expect(context.renderUnifiedPortfolioWorkspace).toHaveBeenCalledWith(false);
-                expect(context.renderTenants).not.toHaveBeenCalled();
-            }
+            expect(messages.innerHTML).toContain('Keep this');
+            expect(messages.innerHTML).not.toContain('Delete this');
+            expect(messages.scrollTop).toBe(17);
+            expect(count.textContent).toBe(1);
+            expect(badge.innerHTML).toContain('1');
+            expect(context.state.portfolioPageCache['/api/portfolio/tenants?page=1']).toBeUndefined();
+            expect(context.state.portfolioPageCache['/api/portfolio/rent?page=1']).toBeDefined();
+            expect(context.renderPortfolioNotesPanel).toHaveBeenCalledTimes(1);
+            expect(context.renderNotesDrawerMessages).toHaveBeenCalledWith([notes[1]]);
+            expect(context.renderTenants).not.toHaveBeenCalled();
+            expect(context.renderUnifiedPortfolioWorkspace).not.toHaveBeenCalled();
             expect(readScript('tenants.js')).not.toContain("querySelectorAll('.tenant-card-note-delete')");
         });
 
@@ -106,13 +124,46 @@ function renderCard(mode, notesHistory = []) {
         });
 
         test('a failed delete keeps the notes and displays an error', async () => {
-            const {context, click, notes} = setupDeletion();
+            const {context, click, notes, messages} = setupDeletion();
             context.fetch.mockResolvedValue({ok: false});
             await click();
             expect(context.state.tenants[0].notesHistory).toEqual(notes);
+            expect(messages.innerHTML).toBe('Delete this');
             expect(context.showNotification).toHaveBeenCalledWith('Could not delete tenant note', 'error');
             expect(context.renderTenants).not.toHaveBeenCalled();
             expect(context.renderUnifiedPortfolioWorkspace).not.toHaveBeenCalled();
+        });
+
+        test('deleting the last note shows the empty state immediately', async () => {
+            const {context, click, messages, count} = setupDeletion();
+            context.fetch.mockResolvedValue({ok: true, json: async () => ({notes: []})});
+            await click();
+            expect(messages.innerHTML).toContain('No notes yet.');
+            expect(count.textContent).toBe(0);
+            expect(context.renderUnifiedPortfolioWorkspace).not.toHaveBeenCalled();
+            expect(context.renderTenants).not.toHaveBeenCalled();
+        });
+
+        test('an invalid server response does not clear the visible notes', async () => {
+            const {context, click, notes, messages} = setupDeletion();
+            context.fetch.mockResolvedValue({ok: true, json: async () => ({})});
+            await click();
+            expect(messages.innerHTML).toBe('Delete this');
+            expect(context.state.tenants[0].notesHistory).toEqual(notes);
+            expect(context.showNotification).toHaveBeenCalledWith('Could not delete tenant note', 'error');
+        });
+
+        test('ignores repeated clicks while a delete is pending', async () => {
+            const {context, click} = setupDeletion();
+            let finish;
+            context.fetch.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+            const first = click();
+            await click();
+            expect(context.fetch).toHaveBeenCalledTimes(1);
+            expect(context.confirm).toHaveBeenCalledTimes(1);
+            finish({ok: true, json: async () => ({notes: []})});
+            await first;
+            expect(context.deleteButton.disabled).toBe(false);
         });
     });
 describe.each(['property', 'portfolio', 'portfolio override'])('%s tenant card actions', mode => {
@@ -186,6 +237,23 @@ describe('tenant lease history controls', () => {
         expect(html).toMatch(/Lease history \(0\)[\s\S]*?<\/details><\/div><\/div><div class="maintenance-thread compact-maintenance-thread tenant-card-thread portfolio-tenant-card-notes"/);
         const styles = fs.readFileSync(path.join(__dirname,'../dist/property-management/css/tenant-details-shared-layout.css'),'utf8');
         expect(styles).toMatch(/\.tenant-card \.portfolio-tenant-card-details\s*\{[^}]*max-height:\s*500px[^}]*overflow-y:\s*auto/);
+    });
+
+    test.each(['property', 'portfolio override'])('%s tenant card shows attachment controls and thumbnails', mode => {
+        const {html} = renderCard(mode, [{
+            _id: 'note-a',
+            text: 'See attached',
+            attachments: [
+                {fileId: 'file-a', name: 'photo.jpg', mime: 'image/jpeg', thumbnail: 'data:image/jpeg;base64,YQ=='},
+                {fileId: 'file-b', name: 'lease.pdf', mime: 'application/pdf'}
+            ]
+        }]);
+        expect(html).toContain('name="attachments"');
+        expect(html).toContain('fa-paperclip');
+        expect(html).toContain('data:image/jpeg;base64,YQ==');
+        expect(html).toContain('data-file-id="file-b"');
+        expect(html).toContain('lease.pdf');
+        expect(html).toContain('openTenantNoteAttachment(this)');
     });
     function setupPortfolioTenantForms() {
         const {context} = renderCard('portfolio override');

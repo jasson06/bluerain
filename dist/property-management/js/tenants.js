@@ -660,29 +660,7 @@ function renderTenants() {
                     ${notesCount}
                 </span>
             </button>`;
-    const tenantNotesMessages = notesHistory.length
-        ? notesHistory
-            .slice()
-            .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0))
-            .slice(-8)
-            .map(note => {
-                const noteId = note._id || '';
-                const managerFallback = note.authorRole === 'tenant' ? 'Tenant' : 'Management';
-                const authorLabel = escapeHtml(note.authorName || note.createdByName || note.managerName || note.createdBy || note.managerId || managerFallback);
-                const timestamp = note.createdAt ? new Date(note.createdAt).toLocaleString('en-US') : '';
-                const bubbleBackground = note.authorRole === 'tenant' ? '#eff6ff' : '#ecfdf5';
-                const bubbleBorder = note.authorRole === 'tenant' ? '#bfdbfe' : '#bbf7d0';
-                const deleteButton = noteId ? `<button type="button" class="tenant-card-note-delete" data-tenant-id="${tenant._id}" data-note-id="${noteId}" onclick="deleteTenantCardNote(this.dataset.tenantId, this.dataset.noteId, event)" title="Delete note" aria-label="Delete note"><i class="fas fa-trash" aria-hidden="true"></i></button>` : '';
-                return `<div class="tenant-card-note" data-note-id="${noteId}"><div class="tenant-card-note-bubble" style="border:1px solid ${bubbleBorder};background:${bubbleBackground};">
-                            ${renderTenantNoteEditButton(tenant._id, noteId)}${deleteButton}
-                            <div style="font-weight:700;font-size:0.8rem;color:#0f172a;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;">
-                                <span>${authorLabel}</span>
-                                <span style="font-weight:500;color:#64748b;">${escapeHtml(timestamp)}</span>
-                            </div>
-                            <div data-tenant-note-text data-tenant-id="${escapeHtml(tenant._id)}" data-note-id="${escapeHtml(noteId)}" style="font-size:0.84rem;color:#475569;margin-top:3px;white-space:pre-line;">${escapeHtml(note.text || '')}</div>
-                        </div></div>`;
-            }).join('')
-        : '<div style="font-size:0.84rem;color:#64748b;padding:8px;border:1px dashed #cbd5e1;border-radius:8px;background:#fff;">No notes yet. Start the conversation below.</div>';
+    const tenantNotesMessages = renderTenantCardNotes(tenant._id, notesHistory);
 
     return `
         <div class="tenant-card">
@@ -744,6 +722,7 @@ function renderTenants() {
                             ${tenantNotesMessages}
                         </div>
                         <form onsubmit="sendTenantCardNote(event, '${tenant._id}')" class="tenant-card-thread-form">
+                            ${renderTenantNoteAttachmentControls()}
                             <input name="message" type="text" maxlength="1200" placeholder="Add tenant note or reply" style="border:1px solid #cbd5e1;border-radius:8px;padding:7px 9px;background:#fff;">
                             <button type="submit" class="btn-secondary"><i class="fas fa-paper-plane"></i> Send</button>
                         </form>
@@ -790,42 +769,51 @@ async function sendTenantCardNote(event, tenantId) {
     event.preventDefault();
     const form = event.currentTarget;
     const input = form?.querySelector('input[name="message"]');
+    const attachmentInput = form?.querySelector('input[name="attachments"]');
     const text = (input?.value || '').trim();
-    if (!tenantId || !input || !text) return;
+    if (!tenantId || !input) return;
+    if (!text) {
+        showNotification('Add note text before sending.', 'error');
+        input.focus();
+        return;
+    }
     if (form.dataset.isSaving === 'true') return;
 
     try {
         form.dataset.isSaving = 'true';
         input.disabled = true;
+        if (attachmentInput) attachmentInput.disabled = true;
         const button = form.querySelector('button[type="submit"]');
         if (button) button.disabled = true;
-        const res = await managerSessionRequest(`/api/tenants/${tenantId}/notes`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text })
-        });
-        if (!res.ok) throw new Error('Failed to add note');
+        const files = Array.from(attachmentInput?.files || []);
+        let options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) };
+        if (files.length) {
+            const body = new FormData();
+            body.append('text', text);
+            files.forEach(file => body.append('attachments', file));
+            options = { method: 'POST', body };
+        }
+        const res = await managerSessionRequest(`/api/tenants/${encodeURIComponent(tenantId)}/notes`, options);
+        if (!res.ok) {
+            const data = await res.json();
+            throw new Error(data.message || 'Failed to add note');
+        }
 
         const data = await res.json();
-        const notes = data.notes || [];
-        state.tenants = (state.tenants || []).map(t =>
-            String(t._id) === String(tenantId) ? { ...t, notesHistory: notes } : t
-        );
-        state.allTenants = (state.allTenants || []).map(t =>
-            String(t._id) === String(tenantId) ? { ...t, notesHistory: notes } : t
-        );
-
-        if (state.portfolioWorkspaceMode === 'tenants' && state.portfolioTenantView === 'grid') {
-            renderUnifiedPortfolioWorkspace(false);
-        } else {
-            renderTenants();
+        if (!Array.isArray(data.notes)) throw new Error('The server did not return tenant notes.');
+        updateTenantCardNotes(tenantId, data.notes, form.closest('.tenant-card'), true);
+        input.value = '';
+        if (attachmentInput) {
+            attachmentInput.value = '';
+            updateTenantNoteAttachmentSelection(attachmentInput);
         }
     } catch (error) {
         console.error('Error adding tenant note from card:', error);
-        showNotification('Could not add tenant note', 'error');
+        showNotification(error.message || 'Could not add tenant note', 'error');
     } finally {
         delete form.dataset.isSaving;
         input.disabled = false;
+        if (attachmentInput) attachmentInput.disabled = false;
         const button = form.querySelector('button[type="submit"]');
         if (button) button.disabled = false;
     }
@@ -835,8 +823,12 @@ async function deleteTenantCardNote(tenantId, noteId, event) {
     event?.preventDefault();
     event?.stopPropagation();
     if (!tenantId || !noteId) return;
+    const button = event?.currentTarget;
+    if (button?.disabled) return;
     if (!confirm('Delete this note? This cannot be undone.')) return;
 
+    const card = button?.closest('.tenant-card');
+    if (button) button.disabled = true;
     try {
         const res = await fetch(`/api/tenants/${tenantId}/notes/${noteId}`, {
             method: 'DELETE'
@@ -844,22 +836,13 @@ async function deleteTenantCardNote(tenantId, noteId, event) {
         if (!res.ok) throw new Error('Failed to delete note');
 
         const data = await res.json();
-        const notes = data.notes || [];
-        state.tenants = (state.tenants || []).map(t =>
-            String(t._id) === String(tenantId) ? { ...t, notesHistory: notes } : t
-        );
-        state.allTenants = (state.allTenants || []).map(t =>
-            String(t._id) === String(tenantId) ? { ...t, notesHistory: notes } : t
-        );
-
-        if (state.portfolioWorkspaceMode === 'tenants' && state.portfolioTenantView === 'grid') {
-            renderUnifiedPortfolioWorkspace(false);
-        } else {
-            renderTenants();
-        }
+        if (!Array.isArray(data.notes)) throw new Error('The server did not return tenant notes.');
+        updateTenantCardNotes(tenantId, data.notes, card);
     } catch (error) {
         console.error('Error deleting tenant note from card:', error);
         showNotification('Could not delete tenant note', 'error');
+    } finally {
+        if (button) button.disabled = false;
     }
 }
 

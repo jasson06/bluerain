@@ -2327,9 +2327,39 @@ body.dark-theme .tenants-list {
 
 .tenant-card-thread-form {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 6px;
 }
+
+.tenant-note-attach {
+    position: relative;
+    grid-column: 1;
+    grid-row: 1;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    color: #475569;
+    cursor: pointer;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+}
+.tenant-note-attach:focus-within { outline: 2px solid #2563eb; }
+.tenant-note-attach input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.tenant-note-attach .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+.tenant-card-thread-form > input[name="message"] { grid-column: 2; grid-row: 1; min-width: 0; }
+.tenant-card-thread-form > button[type="submit"] { grid-column: 3; grid-row: 1; }
+.tenant-note-attachment-selection { grid-column: 1 / -1; grid-row: 2; overflow-wrap: anywhere; font-size: .75rem; color: #64748b; }
+.tenant-note-attachment-selection[hidden] { display: none; }
+.tenant-note-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.tenant-note-attachment { display: grid; justify-items: center; gap: 3px; max-width: 120px; padding: 5px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #334155; cursor: pointer; }
+.tenant-note-attachment img { max-width: 100px; max-height: 80px; object-fit: contain; }
+.tenant-note-attachment span { max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; }
+.tenant-note-preview { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #111827; color: white; }
+.tenant-note-preview::backdrop { background: #111827; }
+.tenant-note-preview header { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: 56px; padding: 8px 16px; }
+.tenant-note-preview header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tenant-note-preview > img, .tenant-note-preview > iframe { display: block; width: 100%; height: calc(100% - 56px); border: 0; object-fit: contain; }
 
 .tenant-card-note {
     margin-bottom: 2px;
