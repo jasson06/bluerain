@@ -38,6 +38,22 @@ function setup(previousPayments) {
 }
 
 describe('posting replacement payments after a void', () => {
+    test('restoring the prior lease repairs false credit while preserving payment amounts', async () => {
+        const payment = {_id:'old-payment',tenantId:'tenant-1',type:'rent',applyTo:'rent',periodMonth:'2026-10',date:'2026-10-06',amount:1000,balance:-1000};
+        const context = {
+            Payment:{find:jest.fn().mockResolvedValue([payment]),bulkWrite:jest.fn().mockResolvedValue({})},
+            Tenant:{findById:jest.fn().mockResolvedValue({
+                baseRent:1200,leaseStatus:'active',leaseStart:'2027-01-01',leaseEnd:'2027-12-31',
+                leaseHistory:[{leaseStart:'2026-01-01',leaseEnd:'2026-12-31',baseRent:1000}]
+            })}
+        };
+        Object.assign(context,createPaymentsFlow(context));
+        await require('../server/payment-balances')(context).refreshTenant('tenant-1');
+        expect(payment).toMatchObject({amount:1000,balance:0});
+        expect(context.Payment.bulkWrite).toHaveBeenCalledWith([
+            {updateOne:{filter:{_id:'old-payment'},update:{$set:{balance:0}}}}
+        ],{ordered:true});
+    });
     test('posting cash does not silently consume a carry-forward credit', async () => {
         const source = {amount: -100, carryForward: true, appliedCredit: 0};
         const {handler, req, res} = setup([source]);

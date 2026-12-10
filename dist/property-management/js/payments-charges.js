@@ -12,10 +12,7 @@ function populatePaymentTenantSelect() {
     const selectedPropertyId = portfolioEntry ? (propertySelect?.value||'') : (propertySelect?.value || state.currentProperty?._id || '');
     let tenants = allTenants.filter(isActive);
     if (selectedPropertyId) {
-        tenants = tenants.filter(t => {
-            const pid = t.projectId || t.propertyId;
-            return pid && String(pid) === String(selectedPropertyId);
-        });
+        tenants = tenants.filter(tenant => portfolioPropertyId(tenant) === String(selectedPropertyId));
     }
     select.innerHTML = `<option value="">Select Tenant</option>` +
         tenants.map(t => `<option value="${t._id}">${t.name}</option>`).join('');
@@ -123,10 +120,7 @@ function populatePaymentUnitSelect() {
     const selectedPropertyId = portfolioEntry ? (propertySelect?.value||'') : (propertySelect?.value || state.currentProperty?._id || '');
     let units = allUnits;
     if (selectedPropertyId) {
-        units = units.filter(u => {
-            const pid = u.projectId || u.propertyId || u.project;
-            return pid && String(pid) === String(selectedPropertyId);
-        });
+        units = units.filter(unit => portfolioPropertyId(unit) === String(selectedPropertyId));
     }
     select.innerHTML = `<option value="">Select Unit</option>` +
         units.map(u => `<option value="${u._id}">Unit ${u.number}</option>`).join('');
@@ -156,6 +150,21 @@ function openPaymentModalForTenantAndProperty(tenantId, propertyId, lockProperty
     form.querySelector('button[type="submit"]').textContent = 'Save Payment';
 
     const effectivePropertyId = propertyId === '__portfolio__' ? '' : (propertyId || state.currentProperty?._id || '');
+    const rentTenant = tenantId && (state.portfolioTenantsWithBalance || []).find(entry => String(entry.tenant?._id) === String(tenantId))?.tenant;
+    if (rentTenant) {
+        const tenants = state.allTenants?.length ? state.allTenants : (state.tenants || []);
+        const cachedTenant = tenants.find(tenant => String(tenant._id) === String(tenantId));
+        state.allTenants = tenants.filter(tenant => String(tenant._id) !== String(tenantId));
+        state.allTenants.push({...cachedTenant,...rentTenant});
+        const units = state.allUnits?.length ? state.allUnits : (state.units || []);
+        const unitId = rentTenant.unitId?._id || rentTenant.unitId;
+        const cachedUnit = units.find(unit => String(unit._id) === String(unitId));
+        const rentUnit = typeof rentTenant.unitId === 'object' ? rentTenant.unitId : cachedUnit;
+        if (rentUnit?._id) {
+            state.allUnits = units.filter(unit => String(unit._id) !== String(unitId));
+            state.allUnits.push({...cachedUnit,...rentUnit,projectId:effectivePropertyId || portfolioPropertyId(rentTenant)});
+        }
+    }
     populatePaymentPropertySelect(effectivePropertyId, !!lockProperty);
     populatePaymentTenantSelect();
     populatePaymentUnitSelect();

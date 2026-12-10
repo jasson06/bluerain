@@ -99,6 +99,25 @@ Other automatic updates remain System; historical entries are not relabeled.
 Inline, quick-status, and photo/full-edit saves all support session renewal and
 preserve the existing media-upload flow.
 
+## Lease renewals and history
+
+Tenant cards and details show Lease history. Renew lease opens the tenant editor
+with the next year's dates prefilled; review the new rent and fees before saving.
+Moving the lease start beyond the old lease end automatically archives the old
+dates, base rent, recurring fees, unit, lease type, and subsidy contributions.
+Overlapping lease dates are rejected. Each previous lease has an actions menu
+to edit or delete it; ordinary tenant edits cannot replace the saved history.
+These actions recalculate payment balances and may change historical credits or
+amounts due. Terminated tenants still require a new tenant/lease record.
+
+For leases overwritten before history was supported, Add previous lease accepts
+the original dates and charges (`priorLease` on the tenant PUT endpoint). Enter
+the actual old terms; the application does not infer a contract from payments.
+Historical rent calculations and monthly ledger schedules include saved leases
+using their original charges and existing monthly overrides. Gaps are uncharged.
+Renewal/history persistence and payment balance recalculation share a MongoDB
+transaction, preserving receipts while correcting false credit balances.
+
 ## Tenant termination and overview accounting
 
 `tenant-lifecycle.js` defines lease charge cutoffs and tenant/period payment

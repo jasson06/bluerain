@@ -37,6 +37,15 @@ function browserContext() {
 }
 
 describe('lease ledger month schedule', () => {
+  test('includes prior lease months at their original rent and keeps gaps uncharged', () => {
+    const {context,tenant} = browserContext();
+    tenant.leaseHistory = [{leaseStart:'2025-11-01T12:00:00',leaseEnd:'2025-12-31T12:00:00',baseRent:900,waterFee:10}];
+    const months = context.tenantLeaseLedgerMonths(tenant,[{tenantId:'tenant-a',date:'2025-12-01',periodMonth:'2025-12',amount:910}]);
+    expect(months.map(month=>month.period)).toEqual(['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04']);
+    expect(months[1]).toMatchObject({rent:910,paid:910,outstanding:0});
+    tenant.leaseHistory[0].leaseEnd = '2025-11-30T12:00:00';
+    expect(context.tenantLeaseLedgerMonths(tenant,[]).map(month=>month.period)).not.toContain('2025-12');
+  });
   test('lists every lease month, including months without payments, with first-month proration', () => {
     const {context,tenant} = browserContext();
     const months = context.tenantLeaseLedgerMonths(tenant,[]);
@@ -224,6 +233,7 @@ describe('lease ledger month schedule', () => {
 describe('details to ledger navigation and editing', () => {
   test('the shared details renderer wires Open Ledger to the clean ledger view', () => {
     const {context}=browserContext();
+    context.renderTenantLeaseHistory=()=>'<section>Lease history</section>';
     context.renderPortfolioTenantDrawerContent=()=>`<button onclick="closePortfolioRecordDrawer();openPortfolioTenantLedger('tenant-a')">Open Ledger</button>`;
     const source=fs.readFileSync(path.join(__dirname,'../dist/property-management/js/property-management.js'),'utf8');
     const start=source.indexOf('const renderTenantDetailsWithLedgerBase=');

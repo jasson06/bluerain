@@ -202,12 +202,25 @@ function formatDateDisplay(value, locale = 'en-US') {
 
 // Returns the expected base rent for the given month for a tenant,
 // applying proration in the first lease month only. Does NOT include additional monthly fees.
+function tenantLeaseForMonth(tenant, dateLike) {
+    if (!tenant?.leaseHistory?.length) return tenant;
+    const date = new Date(dateLike);
+    const monthStart = new Date(date.getFullYear(), date.getMonth(), 1);
+    const nextMonth = new Date(date.getFullYear(), date.getMonth() + 1, 1);
+    const leases = [...tenant.leaseHistory, tenant].filter(lease => lease.leaseStart && new Date(lease.leaseStart) < nextMonth
+        && (!lease.leaseEnd || new Date(lease.leaseEnd) >= monthStart));
+    leases.sort((left, right) => new Date(right.leaseStart) - new Date(left.leaseStart));
+    const lease = leases[0];
+    return lease && lease !== tenant ? {...tenant,...lease,termination:null,leaseHistory:[],monthlyOverrides:tenant.monthlyOverrides} : tenant;
+}
+
 function tenantLeaseChargeEnd(tenant) {
     const dates = [tenant?.leaseEnd, tenant?.termination?.effectiveDate].filter(Boolean).map(value => new Date(value));
     return dates.length ? new Date(Math.min(...dates.map(date => date.getTime()))) : null;
 }
 
 function isTenantChargeableMonth(tenant, dateLike) {
+    tenant = tenantLeaseForMonth(tenant, dateLike);
     const date = new Date(dateLike);
     const start = tenant?.leaseStart ? new Date(tenant.leaseStart) : null;
     const end = tenantLeaseChargeEnd(tenant);
@@ -262,6 +275,7 @@ function computeTenantMonthTotals(tenant, date, payments) {
 }
 
 function computeExpectedBaseRentForMonth(tenant, dateLike) {
+    tenant = tenantLeaseForMonth(tenant, dateLike || new Date());
     if (!isTenantChargeableMonth(tenant, dateLike || new Date())) return 0;
     const baseRent = Number(tenant?.baseRent) || 0;
     const ref = dateLike ? new Date(dateLike) : new Date();
@@ -303,6 +317,7 @@ function computeExpectedBaseRentForMonth(tenant, dateLike) {
 function computeExpectedRentForMonth(tenant, dateLike, paymentType = 'rent') {
     const ref = dateLike ? new Date(dateLike) : new Date();
     if (Number.isNaN(ref.getTime())) return 0;
+    tenant = tenantLeaseForMonth(tenant, ref);
     if (!isTenantChargeableMonth(tenant, ref)) return 0;
 
     const period = `${ref.getFullYear()}-${String(ref.getMonth() + 1).padStart(2, '0')}`;

@@ -48,7 +48,7 @@ module.exports = function paymentBalances(serverContext) {
           calculatedLateFee = payment.lateFee;
         }
       } else if (payment.type === 'hub') {
-        expectedAmount = tenantLifecycle.isChargeableMonth(tenantData, paymentDate) ? Number(tenantData.hubContribution) || 0 : 0;
+        expectedAmount = tenantLifecycle.isChargeableMonth(tenantData, paymentDate) ? Number(tenantLifecycle.leaseForMonth(tenantData,paymentDate).hubContribution) || 0 : 0;
         // Late fee override for month still applies to hub-type rent months; roll into expected
         const period = `${paymentDate.getFullYear()}-${String(paymentDate.getMonth()+1).padStart(2,'0')}`;
         const mo = tenantData?.monthlyOverrides;

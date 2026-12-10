@@ -24,6 +24,10 @@ function renderCard(mode, notesHistory = []) {
         editTenant: jest.fn()
     });
 
+    const tenantSource = readScript('tenants.js');
+    vm.runInContext(tenantSource.slice(0,tenantSource.indexOf('// Reset car fields on form reset')),context);
+    context.formatDateDisplay = value => String(value || '');
+    context.tenantCurrency = value => `$${Number(value || 0).toFixed(2)}`;
     vm.runInContext(readScript('notes.js'), context);
     if (mode === 'property') {
         const source = readScript('tenants.js');
@@ -151,8 +155,18 @@ describe.each(['property', 'portfolio', 'portfolio override'])('%s tenant card a
         expect(html).toContain('&lt;b&gt;Note&lt;/b&gt;');
     });
 
-    test('edit button is icon-only, labeled, and still edits the tenant', () => {
+    test('edit action remains available', async () => {
         const {html, context} = renderCard(mode);
+        if (mode !== 'portfolio') {
+            expect(html).toContain('aria-label="Tenant actions"');
+            expect(html).toContain('data-tenant-action="edit"');
+            context.getWorkspaceTenantRecord = () => ({_id:'tenant-a',projectId:'property-a'});
+            context.portfolioPropertyId = () => 'property-a';
+            context.state.currentProperty = {_id:'property-a'};
+            await context.runTenantCardAction({dataset:{tenantId:'tenant-a',tenantAction:'edit'},closest:()=>({open:true})});
+            expect(context.editTenant).toHaveBeenCalledWith('tenant-a');
+            return;
+        }
         const editButton = html.match(/<button[^>]*onclick="editTenant\('[^']+'\)"[^>]*>[^]*?<\/button>/)[0];
         expect(editButton).toContain('type="button"');
         expect(editButton).toContain('aria-label="Edit tenant"');
@@ -161,5 +175,316 @@ describe.each(['property', 'portfolio', 'portfolio override'])('%s tenant card a
         expect(editButton.replace(/<[^>]+>/g, '').trim()).toBe('');
         vm.runInContext(editButton.match(/onclick="([^"]+)"/)[1], context);
         expect(context.editTenant).toHaveBeenCalledWith('tenant-a');
+    });
+});
+
+describe('tenant lease history controls', () => {
+    test('portfolio lease history appears at the end of the scrollable tenant info column', () => {
+        const {html} = renderCard('portfolio override');
+        expect(html.indexOf('Lease history (0)')).toBeGreaterThan(html.indexOf('Emergency'));
+        expect(html.indexOf('Lease history (0)')).toBeLessThan(html.indexOf('portfolio-tenant-card-notes'));
+        expect(html).toMatch(/Lease history \(0\)[\s\S]*?<\/details><\/div><\/div><div class="maintenance-thread compact-maintenance-thread tenant-card-thread portfolio-tenant-card-notes"/);
+        const styles = fs.readFileSync(path.join(__dirname,'../dist/property-management/css/tenant-details-shared-layout.css'),'utf8');
+        expect(styles).toMatch(/\.tenant-card \.portfolio-tenant-card-details\s*\{[^}]*max-height:\s*500px[^}]*overflow-y:\s*auto/);
+    });
+    function setupPortfolioTenantForms() {
+        const {context} = renderCard('portfolio override');
+        const tenant = {_id:'tenant-b',name:'Tenant B',projectId:'property-b',unitId:'unit-b',leaseStatus:'active',leaseType:'fmr',leaseStart:'2025-01-01',leaseEnd:'2025-12-31',baseRent:900};
+        const fields = {};
+        const submit = {textContent:'',disabled:false};
+        const form = {dataset:{},reset:jest.fn(),querySelector:()=>submit};
+        const terminationModal = {dataset:{}};
+        const nodes = {addTenantForm:form,tenantTerminationModal:terminationModal};
+        context.document.getElementById = id => nodes[id] || (fields[id] ||= {value:'',checked:false,style:{},dispatchEvent:jest.fn()});
+        context.document.querySelector = () => null;
+        context.document.querySelectorAll = () => [];
+        context.state.portfolioMode = true;
+        context.state.currentProperty = {_id:'property-a'};
+        context.state.properties = [{_id:'property-a',name:'A'},{_id:'property-b',name:'B'}];
+        context.state.tenants = [];
+        context.state.allTenants = [tenant];
+        context.getWorkspaceTenantRecord = () => tenant;
+        context.portfolioPropertyId = record => record?.projectId;
+        context.API_URL = '/api';
+        context.Event = class { constructor(type) { this.type = type; } };
+        context.formatDateForInput = value => String(typeof value?.toISOString === 'function' ? value.toISOString() : value || '').slice(0,10);
+        context.dateInputToISOAtNoon = value => value;
+        for (const name of ['populateLeaseHolders','updatePetFields','updateCarFields','showNotification','openModal','closeModal','invalidateCache','showLoader','hideLoader','runWhenIdle','selectProperty']) context[name] = jest.fn();
+        context.getLeaseHoldersFromForm = () => [];
+        context.renderTenantUnitOptions = jest.fn();
+        context.renderUnifiedPortfolioWorkspace = jest.fn().mockResolvedValue();
+        context.refreshContent = jest.fn();
+        context.fetch = jest.fn(async (url,options) => options
+            ? {ok:true,json:async()=>({...tenant,baseRent:1000})}
+            : {ok:true,json:async()=>({property:{units:[{_id:'unit-b',number:'101',status:'occupied'}]}})});
+        const source = readScript('tenants.js');
+        vm.runInContext(source.slice(source.indexOf('async function editTenant('),source.indexOf('// Add this function to populate unit select')),context);
+        vm.runInContext(source.slice(source.indexOf('function openTenantTermination('),source.indexOf('function openAddTenantModal(')),context);
+        return {context,tenant,fields,form,terminationModal};
+    }
+
+    test.each(['edit','renew'])('portfolio %s opens and saves using the tenant property without navigating', async action => {
+        const {context,tenant,fields,form} = setupPortfolioTenantForms();
+        await context.runTenantCardAction({dataset:{tenantId:'tenant-b',tenantAction:action},closest:()=>({open:true})});
+        expect(context.selectProperty).not.toHaveBeenCalled();
+        expect(context.fetch).toHaveBeenCalledWith('/api/properties/property-b/units');
+        expect(context.renderTenantUnitOptions).toHaveBeenCalledWith([{_id:'unit-b',number:'101',status:'occupied'}],'unit-b');
+        expect(context.openModal).toHaveBeenCalledWith('addTenantModal');
+        expect(form.dataset).toMatchObject({tenantId:'tenant-b',propertyId:'property-b',portfolioMode:'true'});
+        if (action === 'renew') expect(fields.leaseStart.value).toBe('2026-01-01');
+        context.document.getElementById('tenantUnit').value = 'unit-b';
+        fields.baseRent.value = '1000';
+        await context.handleUpdateTenant('tenant-b');
+        expect(context.fetch.mock.calls[1][0]).toBe('/api/properties/property-b/tenants/tenant-b');
+        expect(context.renderUnifiedPortfolioWorkspace).toHaveBeenCalledWith(false);
+        expect(context.refreshContent).not.toHaveBeenCalled();
+        expect(context.state.currentProperty._id).toBe('property-a');
+        expect(context.state.portfolioMode).toBe(true);
+        expect(tenant.baseRent).toBe(900);
+    });
+
+    test('portfolio termination reviews and saves the correct tenant without changing selected property', async () => {
+        const {context,fields,terminationModal} = setupPortfolioTenantForms();
+        context.computeExpectedRentForMonth = jest.fn(() => 900);
+        fields.terminationDate = {value:'2025-12-15'};
+        fields.terminationReason = {value:'Move-out'};
+        fields.terminationFinalRent = {value:'900'};
+        fields.terminationPossession = {checked:false};
+        fields.terminationReturnedAt = {value:''};
+        fields.terminationUnitDisposition = {value:'maintenance'};
+        await context.runTenantCardAction({dataset:{tenantId:'tenant-b',tenantAction:'terminate'},closest:()=>({open:true})});
+        expect(context.selectProperty).not.toHaveBeenCalled();
+        expect(terminationModal.dataset).toMatchObject({tenantId:'tenant-b',propertyId:'property-b',portfolioMode:'true'});
+        expect(context.openModal).toHaveBeenCalledWith('tenantTerminationModal');
+        await context.saveTenantTermination({preventDefault:jest.fn(),target:{querySelector:()=>({})}});
+        expect(context.fetch.mock.calls[0][0]).toBe('/api/properties/property-b/tenants/tenant-b');
+        expect(context.renderUnifiedPortfolioWorkspace).toHaveBeenCalledWith(false);
+        expect(context.state.currentProperty._id).toBe('property-a');
+        expect(context.state.portfolioMode).toBe(true);
+    });
+
+    test('portfolio edit reports a failed unit load without opening an incomplete form', async () => {
+        const {context} = setupPortfolioTenantForms();
+        context.fetch.mockResolvedValue({ok:false});
+        await context.runTenantCardAction({dataset:{tenantId:'tenant-b',tenantAction:'edit'},closest:()=>({open:true})});
+        expect(context.openModal).not.toHaveBeenCalled();
+        expect(context.showNotification).toHaveBeenCalledWith('Unable to load tenant property units','error');
+        expect(context.state.currentProperty._id).toBe('property-a');
+    });
+
+    test('portfolio previous lease saves without opening a different tenant view', async () => {
+        const {context,tenant} = setupPortfolioTenantForms();
+        const values = {leaseStart:'2024-01-01',leaseEnd:'2024-12-31',leaseType:'fmr',baseRent:'800',waterFee:'0',trashFee:'0',adminFee:'0',additionalFee:'0',petRent:'0',hubContribution:'0',tenantContribution:'0'};
+        const form = {dataset:{tenantId:'tenant-b'},elements:Object.fromEntries(Object.entries(values).map(([name,value])=>[name,{value}])),querySelector:()=>({})};
+        await context.saveTenantPriorLease({preventDefault:jest.fn(),target:form});
+        expect(context.fetch.mock.calls[0][0]).toBe('/api/properties/property-b/tenants/tenant-b');
+        expect(context.renderUnifiedPortfolioWorkspace).toHaveBeenCalledWith(false);
+        expect(context.viewTenantDetails).not.toHaveBeenCalled();
+        expect(context.state.currentProperty._id).toBe('property-a');
+        expect(tenant.baseRent).toBe(900);
+    });
+
+    test('a portfolio refresh failure reports that the tenant save succeeded', async () => {
+        const {context,fields} = setupPortfolioTenantForms();
+        await context.editTenant('tenant-b');
+        context.document.getElementById('tenantUnit').value = 'unit-b';
+        fields.baseRent.value = '1000';
+        context.renderUnifiedPortfolioWorkspace.mockRejectedValue(new Error('Refresh failed'));
+        await context.handleUpdateTenant('tenant-b');
+        expect(context.showNotification).toHaveBeenCalledWith('Tenant updated successfully','success');
+        expect(context.showNotification).toHaveBeenCalledWith('Tenant was saved. Reload the workspace to see updated details.','info');
+        expect(context.showNotification).not.toHaveBeenCalledWith('Refresh failed','error');
+    });
+
+    test.each(['property','portfolio override'])('%s card places tenant commands in one header menu', mode => {
+        const {html} = renderCard(mode);
+        expect(html).toContain('class="tenant-card-actions-menu"');
+        expect(html).toContain('aria-label="Tenant actions"');
+        for (const action of ['edit','delete','renew','prior','terminate','eviction']) {
+            expect(html).toContain(`data-tenant-action="${action}"`);
+        }
+        expect(html).not.toContain('class="tenant-lease-history-heading"');
+    });
+    test.each(['property','portfolio override'])('%s cards expose renewal and previous lease actions', mode => {
+        const {html,context} = renderCard(mode);
+        expect(html).toContain('Lease history (0)');
+        expect(html).toContain('data-tenant-action="renew"');
+        expect(html).toContain('data-tenant-action="prior"');
+        const tenant = {...context.state.tenants[0],leaseHistory:[{_id:'lease-a',leaseStart:'2025-01-01',leaseEnd:'2025-12-31',baseRent:900,waterFee:30}]};
+        const history = context.renderTenantLeaseHistory(tenant);
+        expect(history).toContain('<details class="tenant-lease-history">');
+        expect(history).toContain('aria-label="Lease actions"');
+        expect(history).toContain('data-lease-id="lease-a"');
+        expect(history).toContain('openTenantPriorLease(this.dataset.tenantId,this.dataset.leaseId)');
+        expect(history).toContain('deleteTenantPriorLease(this.dataset.tenantId,this.dataset.leaseId,this)');
+        expect(history).toContain('Lease history (1)');
+        expect(history).toContain('2025-01-01');
+        expect(history).toContain('$900.00');
+        expect(history).toContain('$30.00');
+    });
+
+    test.each(['edit','renew','prior','terminate'])('%s opens in portfolio without selecting another property', async action => {
+        const {context} = renderCard('portfolio override');
+        const tenant = {_id:'tenant-b',projectId:'property-b'};
+        const handlers = {edit:'editTenant',renew:'openTenantRenewal',prior:'openTenantPriorLease',terminate:'openTenantTermination'};
+        context.state.portfolioMode = true;
+        context.state.currentProperty = {_id:'property-a'};
+        context.getWorkspaceTenantRecord = () => tenant;
+        context.portfolioPropertyId = record => record.projectId;
+        context.selectProperty = jest.fn(async () => {context.state.currentProperty = {_id:'property-b'};context.state.tenants = [tenant];});
+        context[handlers[action]] = jest.fn();
+        await context.runTenantCardAction({dataset:{tenantId:'tenant-b',tenantAction:action},closest:()=>({open:true})});
+        expect(context.selectProperty).not.toHaveBeenCalled();
+        expect(context[handlers[action]]).toHaveBeenCalledWith('tenant-b');
+        expect(context.state.currentProperty._id).toBe('property-a');
+    });
+
+    test.each(['delete'])('%s selects the tenant property before opening the action', async action => {
+        const {context} = renderCard('portfolio override');
+        const tenant = {_id:'tenant-b',projectId:'property-b'};
+        const handlers = {edit:'editTenant',delete:'deleteTenant',renew:'openTenantRenewal',terminate:'openTenantTermination'};
+        context.state.currentProperty = {_id:'property-a'};
+        context.getWorkspaceTenantRecord = () => tenant;
+        context.portfolioPropertyId = record => record.projectId;
+        context.selectProperty = jest.fn(async () => {context.state.currentProperty = {_id:'property-b'};context.state.tenants = [tenant];});
+        context[handlers[action]] = jest.fn();
+        const menu = {open:true};
+        await context.runTenantCardAction({dataset:{tenantId:'tenant-b',tenantAction:action},closest:()=>menu});
+        expect(menu.open).toBe(false);
+        expect(context.selectProperty).toHaveBeenCalledWith('property-b');
+        expect(context[handlers[action]]).toHaveBeenCalledWith('tenant-b');
+    });
+
+    test.each([['prior','openTenantPriorLease'],['eviction','openEvictionCases']])('%s opens directly for the selected tenant', async (action,handler) => {
+        const {context} = renderCard('property');
+        context.getWorkspaceTenantRecord = () => ({_id:'tenant-a'});
+        context[handler] = jest.fn();
+        await context.runTenantCardAction({dataset:{tenantId:'tenant-a',tenantAction:action},closest:()=>null});
+        expect(context[handler]).toHaveBeenCalledWith('tenant-a');
+    });
+
+    test('edit form is populated with the selected lease and preserves the other fee types', () => {
+        const {context} = renderCard('property');
+        const tenant = {...context.state.tenants[0],leaseHistory:[{_id:'lease-a',leaseStart:'2025-01-01',leaseEnd:'2025-12-31',leaseType:'section8',baseRent:900,waterFee:30,additionalFee:{type:'parking',label:'Garage',amount:40},pets:{hasPets:true,monthlyRent:25}}]};
+        const modal = {};
+        context.getWorkspaceTenantRecord = () => tenant;
+        context.document.getElementById = () => modal;
+        context.formatDateForInput = value => String(value).slice(0,10);
+        context.openModal = jest.fn();
+        context.openTenantPriorLease('tenant-a','lease-a');
+        expect(modal.innerHTML).toContain('Edit previous lease');
+        expect(modal.innerHTML).toContain('data-lease-id="lease-a"');
+        expect(modal.innerHTML).toContain('value="2025-01-01"');
+        expect(modal.innerHTML).toContain('value="section8" selected');
+        expect(modal.innerHTML).toContain('name="additionalFee" type="number" min="0" step="0.01" required value="40"');
+        expect(context.openModal).toHaveBeenCalledWith('tenantPriorLeaseModal');
+    });
+
+    test.each([false,true])('deleting previous lease requires confirmation (%s)', async confirmed => {
+        const {context} = renderCard('property');
+        const tenant = {...context.state.tenants[0],projectId:'property-a',leaseHistory:[{_id:'lease-a'}]};
+        context.state.tenants = [tenant];
+        context.state.allTenants = [tenant];
+        context.getWorkspaceTenantRecord = () => tenant;
+        context.portfolioPropertyId = () => 'property-a';
+        context.API_URL = '/api';
+        context.confirm = jest.fn(() => confirmed);
+        context.fetch = jest.fn(async () => ({ok:true,json:async()=>({...tenant,leaseHistory:[]})}));
+        for (const name of ['invalidateCache','showNotification','renderTenants','loadPayments']) context[name] = jest.fn();
+        const button = {};
+        await context.deleteTenantPriorLease('tenant-a','lease-a',button);
+        if (!confirmed) {
+            expect(context.fetch).not.toHaveBeenCalled();
+            expect(context.state.tenants[0].leaseHistory).toHaveLength(1);
+        } else {
+            expect(JSON.parse(context.fetch.mock.calls[0][1].body)).toEqual({leaseHistoryAction:{type:'delete',id:'lease-a'}});
+            expect(context.state.tenants[0].leaseHistory).toHaveLength(0);
+            expect(button.disabled).toBe(false);
+        }
+    });
+
+    test('a rejected delete reports the error and keeps the existing lease', async () => {
+        const {context} = renderCard('property');
+        const tenant = {...context.state.tenants[0],projectId:'property-a',leaseHistory:[{_id:'lease-a'}]};
+        context.state.tenants = [tenant];
+        context.getWorkspaceTenantRecord = () => tenant;
+        context.portfolioPropertyId = () => 'property-a';
+        context.API_URL = '/api';
+        context.confirm = () => true;
+        context.fetch = jest.fn(async () => ({ok:false,json:async()=>({message:'Lease not found'})}));
+        context.showNotification = jest.fn();
+        const button = {};
+        await context.deleteTenantPriorLease('tenant-a','lease-a',button);
+        expect(context.state.tenants[0].leaseHistory).toHaveLength(1);
+        expect(context.showNotification).toHaveBeenCalledWith('Lease not found','error');
+        expect(button.disabled).toBe(false);
+    });
+
+    test('renewal prefills the next term without replacing the saved tenant', async () => {
+        const {context} = renderCard('property');
+        const tenant = {...context.state.tenants[0],leaseEnd:'2026-12-31T12:00:00',baseRent:1000};
+        const button = {};
+        const form = {dataset:{tenantId:'tenant-a'},querySelector:()=>button};
+        const nodes = {addTenantForm:form,leaseStart:{},leaseEnd:{},leaseStatus:{},leaseRenewal:{}};
+        context.document.getElementById = id => nodes[id];
+        context.getWorkspaceTenantRecord = () => tenant;
+        context.formatDateForInput = value => new Date(value).toISOString().slice(0,10);
+        await context.openTenantRenewal('tenant-a');
+        expect(context.editTenant).toHaveBeenCalledWith('tenant-a');
+        expect(nodes.leaseStart.value).toBe('2027-01-01');
+        expect(nodes.leaseEnd.value).toBe('2027-12-31');
+        expect(button.textContent).toBe('Save renewal');
+        expect(tenant.baseRent).toBe(1000);
+        expect(tenant.leaseEnd).toBe('2026-12-31T12:00:00');
+    });
+
+    test.each([true,false])('previous lease save updates cached history only on success (%s)', async ok => {
+        const {context} = renderCard('property');
+        const tenant = {...context.state.tenants[0],projectId:'property-a'};
+        context.state.tenants = [tenant];
+        context.state.allTenants = [tenant];
+        context.getWorkspaceTenantRecord = () => tenant;
+        context.portfolioPropertyId = () => 'property-a';
+        context.API_URL = '/api';
+        context.dateInputToISOAtNoon = value => value;
+        const values = {leaseStart:'2025-01-01',leaseEnd:'2025-12-31',leaseType:'fmr',baseRent:'900',waterFee:'30',trashFee:'0',adminFee:'0',additionalFee:'0',petRent:'0',hubContribution:'0',tenantContribution:'0'};
+        const elements = Object.fromEntries(Object.entries(values).map(([name,value])=>[name,{value}]));
+        const button = {};
+        const form = {dataset:{tenantId:'tenant-a'},elements,querySelector:()=>button};
+        const errorNode = {};
+        context.document.getElementById = () => errorNode;
+        const saved = {...tenant,leaseHistory:[{baseRent:900}]};
+        context.fetch = jest.fn(async () => ({ok,json:async()=>ok?saved:{message:'Previous lease overlaps'}}));
+        for (const name of ['invalidateCache','closeModal','showNotification','renderTenants','loadPayments']) context[name] = jest.fn();
+        await context.saveTenantPriorLease({preventDefault:jest.fn(),target:form});
+        expect(JSON.parse(context.fetch.mock.calls[0][1].body).priorLease).toMatchObject({baseRent:900,waterFee:30});
+        expect(button.disabled).toBe(false);
+        if (ok) {
+            expect(context.state.tenants[0].leaseHistory).toEqual(saved.leaseHistory);
+            expect(context.state.allTenants[0].leaseHistory).toEqual(saved.leaseHistory);
+            expect(context.closeModal).toHaveBeenCalledWith('tenantPriorLeaseModal');
+        } else {
+            expect(context.state.tenants[0]).toBe(tenant);
+            expect(errorNode.textContent).toBe('Previous lease overlaps');
+            expect(context.closeModal).not.toHaveBeenCalled();
+        }
+    });
+
+    test('editing submits a targeted lease action rather than adding a second lease', async () => {
+        const {context} = renderCard('property');
+        const tenant = {...context.state.tenants[0],projectId:'property-a'};
+        context.getWorkspaceTenantRecord = () => tenant;
+        context.portfolioPropertyId = () => 'property-a';
+        context.API_URL = '/api';
+        context.dateInputToISOAtNoon = value => value;
+        const values = {leaseStart:'2025-01-01',leaseEnd:'2025-12-31',leaseType:'fmr',baseRent:'950',waterFee:'30',trashFee:'0',adminFee:'0',additionalFee:'0',petRent:'0',hubContribution:'0',tenantContribution:'0'};
+        const form = {dataset:{tenantId:'tenant-a',leaseId:'lease-a'},elements:Object.fromEntries(Object.entries(values).map(([name,value])=>[name,{value}])),querySelector:()=>({})};
+        context.document.getElementById = () => ({});
+        context.fetch = jest.fn(async () => ({ok:true,json:async()=>({...tenant,leaseHistory:[]})}));
+        for (const name of ['invalidateCache','closeModal','showNotification','renderTenants','loadPayments']) context[name] = jest.fn();
+        await context.saveTenantPriorLease({preventDefault:jest.fn(),target:form});
+        const body = JSON.parse(context.fetch.mock.calls[0][1].body);
+        expect(body).toMatchObject({leaseHistoryAction:{type:'edit',id:'lease-a',lease:{baseRent:950,waterFee:30}}});
+        expect(body).not.toHaveProperty('priorLease');
     });
 });

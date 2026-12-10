@@ -9,5 +9,45 @@
 .tenant-ledger-charge-form button[type="submit"]:disabled{opacity:1;pointer-events:auto}
 .tenant-ledger-late-fee-form{flex-wrap:wrap}
 .tenant-late-fee-suggestion{flex-basis:100%;text-align:left}
+.tenant-lease-history{min-width:0;margin:12px 0;padding-top:10px;border-top:1px solid #cbd5e1}
+.tenant-card .portfolio-tenant-card-details{max-height:500px;overflow-y:auto}
+.tenant-card:has(.tenant-card-actions[open]){position:relative;z-index:20;overflow:visible}
+.tenant-card .tenant-header h3{min-width:0;overflow-wrap:anywhere}
+.tenant-card-actions{position:relative;margin-left:auto;flex:none}
+.tenant-card-actions>summary{display:flex;align-items:center;justify-content:center;list-style:none;cursor:pointer;width:38px;height:38px;border:1px solid rgba(8,120,170,.2);border-radius:11px;color:#176987;box-shadow:0 2px 6px rgba(8,79,119,.08);transition:background .16s ease,border-color .16s ease,box-shadow .16s ease}
+.tenant-card-actions>summary::-webkit-details-marker{display:none}
+.tenant-card-actions>summary i{font-size:1rem}
+.tenant-card-actions>summary:hover,.tenant-card-actions[open]>summary{background:#e8f6fc;border-color:#78bdd6;box-shadow:0 3px 9px rgba(8,79,119,.15)}
+.tenant-card-actions>summary:focus-visible{outline:2px solid #0878aa;outline-offset:2px}
+.tenant-card-actions-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:220px;max-width:calc(100vw - 24px);padding:6px;background:#fff;color:#294f63;border:1px solid #cce3ed;border-radius:8px;box-shadow:0 12px 30px rgba(8,53,78,.2),0 2px 6px rgba(8,53,78,.08)}
+.tenant-card-actions-menu button{display:flex;align-items:center;gap:11px;width:100%;min-height:40px;padding:8px 10px;border:0;border-radius:6px;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit;font-size:.88rem;font-weight:600;line-height:1.3}
+.tenant-card-actions-menu button i{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;border-radius:6px;background:#eaf6fb;color:#0878aa;font-size:.8rem}
+.tenant-card-actions-menu button:hover,.tenant-card-actions-menu button:focus-visible{background:#edf7fb;color:#075f82}
+.tenant-card-actions-menu button:focus-visible{outline:2px solid #0878aa;outline-offset:-2px}
+.tenant-card-actions-menu button[data-tenant-action="delete"],.tenant-card-actions-menu button[data-tenant-action="terminate"]{color:#a63d3d}
+.tenant-card-actions-menu button[data-tenant-action="delete"] i,.tenant-card-actions-menu button[data-tenant-action="terminate"] i{background:#fff1f0;color:#b44848}
+.tenant-card-actions-menu button[data-tenant-action="delete"]:hover,.tenant-card-actions-menu button[data-tenant-action="terminate"]:hover{background:#fff2f1;color:#8f3030}
+body.dark-theme .tenant-card-actions>summary{background:rgba(21,66,87,.8);border-color:rgba(117,192,218,.35);color:#d6f2fb;box-shadow:none}
+body.dark-theme .tenant-card-actions>summary:hover,body.dark-theme .tenant-card-actions[open]>summary{background:#22546c;border-color:#73bcd5}
+body.dark-theme .tenant-card-actions-menu{background:#163348;border-color:#3c6078;color:#e6f3fb;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+body.dark-theme .tenant-card-actions-menu button i{background:#244c60;color:#a6e0f2}
+body.dark-theme .tenant-card-actions-menu button:hover,body.dark-theme .tenant-card-actions-menu button:focus-visible{background:#254c65;color:#fff}
+body.dark-theme .tenant-card-actions-menu button[data-tenant-action="delete"],body.dark-theme .tenant-card-actions-menu button[data-tenant-action="terminate"]{color:#ffb5ad}
+body.dark-theme .tenant-card-actions-menu button[data-tenant-action="delete"] i,body.dark-theme .tenant-card-actions-menu button[data-tenant-action="terminate"] i{background:#59383e;color:#ffc2bb}
+body.dark-theme .tenant-card-actions-menu button[data-tenant-action="delete"]:hover,body.dark-theme .tenant-card-actions-menu button[data-tenant-action="terminate"]:hover{background:#59383e;color:#ffd2cc}
+.tenant-lease-history>summary{cursor:pointer;font-weight:700;list-style:none;display:flex;align-items:center;gap:8px}
+.tenant-lease-history>summary::-webkit-details-marker,.tenant-lease-actions>summary::-webkit-details-marker{display:none}
+.tenant-lease-history>summary::after{content:'\25BE';margin-left:auto}
+.tenant-lease-history[open]>summary::after{content:'\25B4'}
+.tenant-lease-history-heading{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.tenant-lease-history-entry{display:grid;gap:4px;padding:10px 0;border-bottom:1px solid #e5e7eb;font-size:0.85rem;overflow-wrap:anywhere}
+.tenant-lease-history-entry-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tenant-lease-actions{position:relative;flex:none}
+.tenant-lease-actions>summary{display:flex;align-items:center;justify-content:center;list-style:none;cursor:pointer;width:32px;height:32px;border-radius:4px}
+.tenant-lease-actions>summary:hover,.tenant-lease-actions[open]>summary{background:#e5e7eb}
+.tenant-lease-actions-menu{position:absolute;right:0;bottom:100%;z-index:20;min-width:120px;padding:4px;background:#fff;border:1px solid #cbd5e1;border-radius:4px;box-shadow:0 4px 12px rgba(0,0,0,.15)}
+.tenant-lease-actions-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:8px;border:0;background:transparent;text-align:left;cursor:pointer}
+.tenant-lease-actions-menu button:hover,.tenant-lease-actions-menu button:focus-visible{background:#f1f5f9}
+#tenantPriorLeaseModal .modal-content{max-width:620px;max-height:90vh;overflow:auto}
 @media(hover:none){.tenant-ledger-charge-form button[type="submit"]{opacity:1;pointer-events:auto}}
 @media(max-width:600px){#tenantDetailsModal > .tenant-details-modal.tenant-drawer {width:calc(100vw - 16px)!important;}}

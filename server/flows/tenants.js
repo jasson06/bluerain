@@ -31,7 +31,8 @@ serverContext.app.post('/api/properties/:propertyId/tenants', async (req, res) =
     const tenant = new serverContext.Tenant({
       projectId: req.params.propertyId,
       ...req.body,
-      leaseHolders // override with validated array
+      leaseHolders,
+      leaseHistory: []
     });
     await tenant.save();
 
@@ -99,6 +100,8 @@ serverContext.app.put('/api/properties/:propertyId/tenants/:tenantId', async (re
       const newRent = serverContext.computeTenantPostedMonthlyRent({...existing.toObject(),...req.body});
       if (changedHistory || oldRent !== newRent) return res.status(400).json({message:'Keep the terminated lease charges and unit history unchanged. Use Review termination for final rent or possession.'});
     }
+    try { tenantLifecycle.updatedLeaseHistory(existing, req.body); }
+    catch (error) { return res.status(400).json({message:error.message}); }
     const desiredUnit = req.body.unitId === undefined ? existing.unitId : req.body.unitId;
     const desiredStatus = req.body.leaseStatus || existing.leaseStatus;
     if (desiredUnit && !['terminated','expired'].includes(desiredStatus)) {
@@ -116,9 +119,14 @@ serverContext.app.put('/api/properties/:propertyId/tenants/:tenantId', async (re
       const current = await serverContext.Tenant.findOne(scope).session(session);
       if (!current) throw new Error('Tenant no longer exists');
       if (current.termination?.effectiveDate && (!existing.termination?.effectiveDate || desiredStatus !== 'terminated')) throw new Error('The lease was terminated. Reload the tenant before editing.');
+      const leaseHistory = tenantLifecycle.updatedLeaseHistory(current, req.body);
+      const updates = {...req.body,leaseHolders,leaseHistory};
+      delete updates.priorLease;
+      delete updates.leaseHistoryAction;
       tenant = await serverContext.Tenant.findOneAndUpdate(
-        scope, { ...req.body, leaseHolders }, { new: true, runValidators: true, session }
+        scope, updates, { new: true, runValidators: true, session }
       );
+      if (req.body.leaseHistoryAction || leaseHistory.length !== (current.leaseHistory || []).length) await paymentBalances.refreshTenant(tenant._id, session);
       const oldUnitId = String(current.unitId || ''), newUnitId = String(tenant.unitId || '');
       if (oldUnitId !== newUnitId && oldUnitId && !tenantLifecycle.isFormerTenant(current)) {
         await serverContext.Unit.updateOne({ _id: oldUnitId, projectId: req.params.propertyId, tenant: current._id }, { $set: { status: 'vacant', tenant: null } }, {session});

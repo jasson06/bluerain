@@ -231,7 +231,8 @@ module.exports = function createFlow(serverContext) {
       let formerTenantBalance = 0, formerTenantCount = 0, formerTenantNeedsReview = 0;
       scoped.tenants.forEach(tenant => {
         const former = tenantLifecycle.isFormerTenant(tenant);
-        const start = tenant.leaseStart ? new Date(tenant.leaseStart) : new Date(asOf.getFullYear(), asOf.getMonth(), 1);
+        const leaseStarts = [...(tenant.leaseHistory || []),tenant].map(lease => lease.leaseStart && new Date(lease.leaseStart)).filter(Boolean);
+        const start = leaseStarts.length ? new Date(Math.min(...leaseStarts.map(date => date.getTime()))) : new Date(asOf.getFullYear(), asOf.getMonth(), 1);
         const end = tenantLifecycle.leaseEndForCharges(tenant);
         if (former && (!end || !tenant.leaseStart)) {
           formerTenantNeedsReview++;

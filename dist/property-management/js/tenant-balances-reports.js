@@ -17,7 +17,8 @@ function tenantBalanceMonthLabel(period) {
 }
 
 function tenantLeaseLedgerMonths(tenant, payments) {
-    const start = tenant.leaseStart ? new Date(tenant.leaseStart) : null;
+    const leaseStarts = [...(tenant.leaseHistory || []),tenant].map(lease => lease.leaseStart && new Date(lease.leaseStart)).filter(Boolean);
+    const start = leaseStarts.length ? new Date(Math.min(...leaseStarts.map(date => date.getTime()))) : null;
     const end = tenantLeaseChargeEnd(tenant);
     if (!start || !end || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
         throw new Error('Set valid lease start and end dates before viewing the monthly lease ledger.');
@@ -26,6 +27,10 @@ function tenantLeaseLedgerMonths(tenant, payments) {
     const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
     const postedPayments = payments.filter(payment => payment.date && new Date(payment.date) <= new Date());
     while (cursor <= end) {
+        if (!isTenantChargeableMonth(tenant,cursor)) {
+            cursor.setMonth(cursor.getMonth() + 1);
+            continue;
+        }
         const period = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`;
         const totals = computeTenantMonthTotals(tenant, cursor, postedPayments);
         const rent = computeExpectedRentForMonth(tenant, cursor, 'rent');
@@ -269,7 +274,8 @@ function computeTenantRentBalance(tenantId) {
     if (!tenant) return 0;
     const relevant = getUnifiedCurrentPropertyPayments().filter(p => String(p.tenantId) === String(tenantId) && (p.applyTo === 'rent' || p.applyTo === undefined));
     const asOf = new Date();
-    const leaseStart = tenant.leaseStart ? new Date(tenant.leaseStart) : new Date(asOf.getFullYear(), asOf.getMonth(), 1);
+    const leaseStarts = [...(tenant.leaseHistory || []),tenant].map(lease => lease.leaseStart && new Date(lease.leaseStart)).filter(Boolean);
+    const leaseStart = leaseStarts.length ? new Date(Math.min(...leaseStarts.map(date => date.getTime()))) : new Date(asOf.getFullYear(), asOf.getMonth(), 1);
     const leaseEnd = tenantLeaseChargeEnd(tenant);
     if (['terminated', 'expired'].includes(tenant.leaseStatus) && (!leaseEnd || !tenant.leaseStart)) return null;
     if (Number.isNaN(leaseStart.getTime()) || leaseStart > asOf) return 0;

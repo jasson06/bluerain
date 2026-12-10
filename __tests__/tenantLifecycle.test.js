@@ -49,6 +49,60 @@ describe('rent periods and former tenants', () => {
   const browser = vm.createContext({});
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/property-management/js/shared-utilities.js'),'utf8'),browser);
 
+  test('renewal keeps historical rent and fees instead of turning old payments into credit', () => {
+    const tenant = {...baseTenant(),leaseStart:'2027-01-01T12:00:00',leaseEnd:'2027-12-31T12:00:00',baseRent:1200,
+      leaseHistory:[{leaseStart:'2026-01-01T12:00:00',leaseEnd:'2026-12-31T12:00:00',baseRent:1000,waterFee:30}]};
+    for (const calculate of [context.computeExpectedRentForMonth,browser.computeExpectedRentForMonth]) {
+      expect(calculate(tenant,'2026-06-01','rent')).toBe(1030);
+      expect(calculate(tenant,'2027-06-01','rent')).toBe(1230);
+    }
+  });
+
+  test('archives old terms on renewal without trusting submitted history', () => {
+    const original = {...baseTenant(),additionalFee:{amount:50},pets:{hasPets:true,monthlyRent:25}};
+    const history = lifecycle.updatedLeaseHistory(original,{leaseStart:'2027-01-01',leaseEnd:'2027-12-31',baseRent:1400,leaseHistory:[]});
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({baseRent:1000,waterFee:30,additionalFee:{amount:50},pets:{monthlyRent:25}});
+    expect(original.leaseHistory).toBeUndefined();
+    expect(lifecycle.updatedLeaseHistory({...original,leaseHistory:history},{name:'Updated',leaseHistory:[]})).toEqual(history);
+  });
+
+  test('restores a manually supplied previous lease and rejects overlaps', () => {
+    const priorLease = {leaseStart:'2025-01-01',leaseEnd:'2025-12-31',baseRent:900};
+    const history = lifecycle.updatedLeaseHistory(baseTenant(),{priorLease});
+    expect(history[0].baseRent).toBe(900);
+    expect(() => lifecycle.updatedLeaseHistory({...baseTenant(),leaseHistory:history},{priorLease})).toThrow(/overlaps/);
+    expect(() => lifecycle.updatedLeaseHistory(baseTenant(),{priorLease:{...priorLease,baseRent:-1}})).toThrow(/non-negative/);
+    expect(() => lifecycle.updatedLeaseHistory(baseTenant(),{leaseStart:'2026-06-01',leaseEnd:'2027-05-31'})).toThrow(/renewal/);
+    expect(() => lifecycle.updatedLeaseHistory({...baseTenant(),leaseHistory:history},{leaseStart:'2025-12-01'})).toThrow(/overlap/);
+  });
+
+  test('edits and deletes an identified prior lease without disturbing other history', () => {
+    const tenant = {...baseTenant(),leaseHistory:[
+      {_id:'old-a',leaseStart:'2024-01-01',leaseEnd:'2024-12-31',baseRent:800,unitId:'unit-a',deposit:700},
+      {_id:'old-b',leaseStart:'2025-01-01',leaseEnd:'2025-12-31',baseRent:900}
+    ]};
+    const edit = {leaseHistoryAction:{type:'edit',id:'old-a',lease:{leaseStart:'2024-01-01',leaseEnd:'2024-12-31',baseRent:850}}};
+    const updated = lifecycle.updatedLeaseHistory(tenant,edit);
+    expect(updated[0]).toMatchObject({_id:'old-a',baseRent:850,unitId:'unit-a',deposit:700});
+    expect(updated[1]).toMatchObject({_id:'old-b',baseRent:900});
+    expect(() => lifecycle.updatedLeaseHistory(tenant,{leaseHistoryAction:{...edit.leaseHistoryAction,lease:{...edit.leaseHistoryAction.lease,leaseEnd:'2025-02-01'}}})).toThrow(/overlap/);
+    expect(lifecycle.updatedLeaseHistory(tenant,{leaseHistoryAction:{type:'delete',id:'old-a'}})).toHaveLength(1);
+    expect(() => lifecycle.updatedLeaseHistory(tenant,{leaseHistoryAction:{type:'delete',id:'missing'}})).toThrow(/not found/);
+  });
+
+  test('the tenant schema stores historical rent and fees rather than stripping them', () => {
+    const mongoose = new (require('mongoose').Mongoose)();
+    const source = fs.readFileSync(path.join(__dirname,'../server.js'),'utf8');
+    const schemaContext = vm.createContext({mongoose});
+    vm.runInContext(source.slice(source.indexOf('const tenantSchema ='),source.indexOf('const MAINTENANCE_WORKFLOW_STAGES =')),schemaContext);
+    const Tenant = mongoose.model('LeaseHistoryTest',vm.runInContext('tenantSchema',schemaContext));
+    const tenant = new Tenant({projectId:new mongoose.Types.ObjectId(),name:'Tenant',phone:'555',email:'tenant@example.com',
+      leaseHistory:lifecycle.updatedLeaseHistory(baseTenant(),{leaseStart:'2027-01-01',leaseEnd:'2027-12-31'})});
+    expect(tenant.validateSync()).toBeUndefined();
+    expect(tenant.toObject().leaseHistory[0]).toMatchObject({baseRent:1000,waterFee:30,pets:{hasPets:false,monthlyRent:0}});
+  });
+
   test.each(['2026-05-01T12:00:00','2026-06-01T12:00:00','2026-07-01T12:00:00'])(
     'server and browser agree on rent charge and allocation for %s', value => {
       const tenant = {...baseTenant(),leaseStatus:'terminated',termination:{effectiveDate:'2026-06-15T12:00:00'},
@@ -179,6 +233,45 @@ describe('tenant termination endpoint', () => {
     expect(res.code).toBe(200);
     expect(context.Unit.updateOne).not.toHaveBeenCalled();
     expect(context.Tenant.findOneAndUpdate.mock.calls[0][2].session).toBeDefined();
+  });
+  test('renewal persists the old lease and refreshes payment balances in the same transaction', async () => {
+    const {context,handler,tenant,session} = setup();
+    context.Unit.findOne = jest.fn().mockResolvedValue({_id:'unit-a',tenant:'tenant-a'});
+    context.Tenant.findOneAndUpdate = jest.fn(async (scope,updates) => ({...tenant,...updates}));
+    const res = response();
+    await handler({params:{propertyId:'property-a',tenantId:'tenant-a'},body:{leaseStart:'2027-01-01',leaseEnd:'2027-12-31',baseRent:1200}},res);
+    expect(res.code).toBe(200);
+    const updates = context.Tenant.findOneAndUpdate.mock.calls[0][1];
+    expect(updates.leaseHistory[0]).toMatchObject({baseRent:1000,waterFee:30});
+    expect(res.payload.baseRent).toBe(1200);
+    expect(context.Payment.find).toHaveBeenCalledWith({tenantId:'tenant-a'});
+    expect(context.Payment.find.mock.results[0].value.session).toHaveBeenCalledWith(session);
+  });
+  test('manual restoration saves only validated terms and ignores submitted history replacement', async () => {
+    const {context,handler,tenant} = setup();
+    context.Unit.findOne = jest.fn().mockResolvedValue({_id:'unit-a',tenant:'tenant-a'});
+    context.Tenant.findOneAndUpdate = jest.fn(async (scope,updates) => ({...tenant,...updates}));
+    const res = response();
+    await handler({params:{propertyId:'property-a',tenantId:'tenant-a'},body:{priorLease:{leaseStart:'2025-01-01',leaseEnd:'2025-12-31',baseRent:900},leaseHistory:[]}},res);
+    expect(res.code).toBe(200);
+    expect(res.payload.leaseHistory[0].baseRent).toBe(900);
+    expect(context.Tenant.findOneAndUpdate.mock.calls[0][1]).not.toHaveProperty('priorLease');
+    expect(context.Payment.find).toHaveBeenCalledWith({tenantId:'tenant-a'});
+  });
+  test.each(['edit','delete'])('%s previous lease refreshes balances even when the history length is unchanged', async type => {
+    const {context,handler,tenant,session} = setup();
+    tenant.leaseHistory = [{_id:'old-a',leaseStart:'2025-01-01',leaseEnd:'2025-12-31',baseRent:900}];
+    context.Unit.findOne = jest.fn().mockResolvedValue({_id:'unit-a',tenant:'tenant-a'});
+    context.Tenant.findOneAndUpdate = jest.fn(async (scope,updates) => ({...tenant,...updates}));
+    const action = {type,id:'old-a'};
+    if (type === 'edit') action.lease = {baseRent:950};
+    const res = response();
+    await handler({params:{propertyId:'property-a',tenantId:'tenant-a'},body:{leaseHistoryAction:action}},res);
+    expect(res.code).toBe(200);
+    expect(res.payload.leaseHistory).toHaveLength(type === 'edit' ? 1 : 0);
+    if (type === 'edit') expect(res.payload.leaseHistory[0].baseRent).toBe(950);
+    expect(context.Tenant.findOneAndUpdate.mock.calls[0][1]).not.toHaveProperty('leaseHistoryAction');
+    expect(context.Payment.find.mock.results[0].value.session).toHaveBeenCalledWith(session);
   });
   test('null termination metadata cannot erase a reviewed cutoff', async () => {
     const {handler,tenant} = setup();

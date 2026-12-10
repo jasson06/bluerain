@@ -48,6 +48,7 @@ function computeFirstMonthProratedBaseRent(tenant, dateLike) {
 // For the first lease month: prorate baseRent only per requirements
 // For subsequent months: full baseRent + recurring monthly fees
 function computeExpectedRentForMonth(tenant, dateLike, paymentType) {
+  tenant = tenantLifecycle.leaseForMonth(tenant, dateLike);
   if (!tenantLifecycle.isChargeableMonth(tenant, dateLike)) return 0;
   const d = new Date(dateLike);
   const period = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,'0')}`;
@@ -554,7 +555,7 @@ serverContext.app.post('/api/properties/:propertyId/payments', async (req, res) 
       }
     } else if (type === 'hub' && applyTo === 'rent') {
       // For HUB payments, use the HUB contribution amount
-      expectedAmount = tenantLifecycle.isChargeableMonth(tenant, chargeDate) ? Number(tenant.hubContribution) || 0 : 0;
+      expectedAmount = tenantLifecycle.isChargeableMonth(tenant, chargeDate) ? Number(tenantLifecycle.leaseForMonth(tenant,chargeDate).hubContribution) || 0 : 0;
     }
     // Use provided amount if specified, otherwise use calculated amount (for rent/hub)
     let finalAmount = (amount !== undefined && amount !== null && amount !== '') ? Number(amount) : expectedAmount;

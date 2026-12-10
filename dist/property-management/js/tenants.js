@@ -1,6 +1,183 @@
 // Property management: tenants.
 // Classic script: declarations share the page scope; startup runs in property-management.js.
 
+function renderTenantCardActions(tenant) {
+    const tenantId = escapeHtml(tenant._id);
+    const actions = [
+        ['edit','fa-pen','Edit tenant'],
+        ['delete','fa-trash','Delete tenant'],
+        ...(tenant.leaseStatus === 'terminated' ? [] : [['renew','fa-file-contract','Renew lease']]),
+        ['prior','fa-plus','Add previous lease'],
+        ['terminate','fa-file-circle-xmark',tenant.leaseStatus === 'terminated' ? 'Review termination / move-out' : 'Terminate lease'],
+        ['eviction','fa-gavel','Start eviction']
+    ];
+    return `<details class="tenant-card-actions"><summary aria-label="Tenant actions" title="Tenant actions"><i class="fas fa-ellipsis-vertical" aria-hidden="true"></i></summary><div class="tenant-card-actions-menu">${actions.map(([action,icon,label]) => `<button type="button" data-tenant-id="${tenantId}" data-tenant-action="${action}" onclick="runTenantCardAction(this)"><i class="fas ${icon}" aria-hidden="true"></i> ${label}</button>`).join('')}</div></details>`;
+}
+
+async function runTenantCardAction(button) {
+    const tenantId = button.dataset.tenantId;
+    const action = button.dataset.tenantAction;
+    const menu = button.closest('.tenant-card-actions');
+    if (menu) menu.open = false;
+    const tenant = getWorkspaceTenantRecord(tenantId);
+    if (!tenant) return showNotification('Tenant not found','error');
+    if (['edit','delete','renew','terminate'].includes(action) && (!state.portfolioMode || action === 'delete')) {
+        const propertyId = portfolioPropertyId(tenant);
+        if (!propertyId) return showNotification('Tenant property not found','error');
+        if (String(state.currentProperty?._id || '') !== String(propertyId) || !(state.tenants || []).some(record => String(record._id) === String(tenantId))) {
+            try { await selectProperty(propertyId); }
+            catch (error) { return showNotification('Unable to load tenant property','error'); }
+        }
+        if (String(state.currentProperty?._id || '') !== String(propertyId) || !(state.tenants || []).some(record => String(record._id) === String(tenantId))) return showNotification('Unable to load tenant property','error');
+    }
+    if (action === 'edit') return editTenant(tenantId);
+    if (action === 'delete') return deleteTenant(tenantId);
+    if (action === 'renew') return openTenantRenewal(tenantId);
+    if (action === 'prior') return openTenantPriorLease(tenantId);
+    if (action === 'terminate') return openTenantTermination(tenantId);
+    if (action === 'eviction') return openEvictionCases(tenantId);
+}
+
+if (typeof document.addEventListener === 'function') {
+    document.addEventListener('click', event => {
+        document.querySelectorAll('.tenant-card-actions[open]').forEach(menu => {
+            if (!menu.contains(event.target)) menu.open = false;
+        });
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        document.querySelectorAll('.tenant-card-actions[open]').forEach(menu => {
+            menu.open = false;
+            menu.querySelector('summary')?.focus();
+        });
+    });
+}
+
+function renderTenantLeaseHistory(tenant, showCommands = true) {
+    const history = [...(tenant.leaseHistory || [])].sort((left,right) => new Date(right.leaseStart)-new Date(left.leaseStart));
+    const rows = history.map(lease => {
+        const fees = (Number(lease.waterFee)||0)+(Number(lease.trashFee)||0)+(Number(lease.adminFee)||0)
+            +(Number(lease.additionalFee?.amount)||0)+(lease.pets?.hasPets ? Number(lease.pets.monthlyRent)||0 : 0);
+        const actions = lease._id ? `<details class="tenant-lease-actions"><summary aria-label="Lease actions" title="Lease actions"><i class="fas fa-ellipsis-vertical" aria-hidden="true"></i></summary><div class="tenant-lease-actions-menu"><button type="button" data-tenant-id="${escapeHtml(tenant._id)}" data-lease-id="${escapeHtml(lease._id)}" onclick="openTenantPriorLease(this.dataset.tenantId,this.dataset.leaseId)"><i class="fas fa-pen" aria-hidden="true"></i> Edit</button><button type="button" data-tenant-id="${escapeHtml(tenant._id)}" data-lease-id="${escapeHtml(lease._id)}" onclick="deleteTenantPriorLease(this.dataset.tenantId,this.dataset.leaseId,this)"><i class="fas fa-trash" aria-hidden="true"></i> Delete</button></div></details>` : '';
+        return `<div class="tenant-lease-history-entry"><div class="tenant-lease-history-entry-heading"><strong>${escapeHtml(formatDateDisplay(lease.leaseStart))} - ${escapeHtml(formatDateDisplay(lease.leaseEnd))}</strong>${actions}</div><span>Base rent: ${tenantCurrency(lease.baseRent)} / month</span><span>Recurring fees: ${tenantCurrency(fees)} / month</span></div>`;
+    }).join('');
+    const renew = tenant.leaseStatus === 'terminated' ? '' : `<button type="button" class="overview-row-action" data-tenant-id="${escapeHtml(tenant._id)}" onclick="openTenantRenewal(this.dataset.tenantId)"><i class="fas fa-file-contract" aria-hidden="true"></i> Renew lease</button>`;
+    const commands = showCommands ? `<div class="tenant-lease-history-heading">${renew}<button type="button" class="overview-row-action" data-tenant-id="${escapeHtml(tenant._id)}" onclick="openTenantPriorLease(this.dataset.tenantId)"><i class="fas fa-plus" aria-hidden="true"></i> Add previous lease</button></div>` : '';
+    return `<details class="tenant-lease-history"><summary><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> Lease history (${history.length})</summary>${commands}${rows || '<p class="task-meta">No previous leases recorded.</p>'}</details>`;
+}
+
+async function openTenantRenewal(tenantId) {
+    const tenant = getWorkspaceTenantRecord(tenantId);
+    if (!tenant?.leaseEnd || Number.isNaN(new Date(tenant.leaseEnd).getTime())) return showNotification('Set a valid lease end before renewing','error');
+    await editTenant(tenantId);
+    const form = document.getElementById('addTenantForm');
+    if (form.dataset.tenantId !== String(tenantId)) return;
+    const start = new Date(`${formatDateForInput(tenant.leaseEnd)}T12:00:00`);
+    start.setDate(start.getDate()+1);
+    const end = new Date(start);
+    end.setFullYear(end.getFullYear()+1);
+    end.setDate(end.getDate()-1);
+    document.getElementById('leaseStart').value = formatDateForInput(start);
+    document.getElementById('leaseEnd').value = formatDateForInput(end);
+    document.getElementById('leaseStatus').value = 'active';
+    document.getElementById('leaseRenewal').value = 'renew';
+    form.querySelector('button[type="submit"]').textContent = 'Save renewal';
+}
+
+function openTenantPriorLease(tenantId, leaseId) {
+    const tenant = getWorkspaceTenantRecord(tenantId);
+    if (!tenant) return showNotification('Tenant not found','error');
+    const lease = leaseId ? (tenant.leaseHistory || []).find(item => String(item._id) === String(leaseId)) : null;
+    if (leaseId && !lease) return showNotification('Previous lease not found','error');
+    let modal = document.getElementById('tenantPriorLeaseModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'tenantPriorLeaseModal';
+        modal.className = 'modal';
+        document.body.appendChild(modal);
+    }
+    const charges = [['baseRent','Base rent'],['waterFee','Water fee'],['trashFee','Trash fee'],['adminFee','Admin fee'],['additionalFee','Other recurring fee'],['petRent','Monthly pet rent'],['hubContribution','HUB contribution'],['tenantContribution','Tenant contribution']];
+    const values = {...lease,additionalFee:lease?.additionalFee?.amount,petRent:lease?.pets?.monthlyRent};
+    modal.innerHTML = `<div class="modal-content"><div class="modal-header"><h2>${lease ? 'Edit' : 'Add'} previous lease</h2><button type="button" class="btn-icon" onclick="closeModal('tenantPriorLeaseModal')" aria-label="Close"><i class="fas fa-xmark" aria-hidden="true"></i></button></div><h3>${escapeHtml(tenant.name)}</h3><form onsubmit="saveTenantPriorLease(event)" data-tenant-id="${escapeHtml(tenantId)}" data-lease-id="${escapeHtml(leaseId || '')}"><div class="form-row"><div class="form-group"><label for="priorLeaseStart">Lease start</label><input id="priorLeaseStart" name="leaseStart" type="date" required value="${lease ? escapeHtml(formatDateForInput(lease.leaseStart)) : ''}"></div><div class="form-group"><label for="priorLeaseEnd">Lease end</label><input id="priorLeaseEnd" name="leaseEnd" type="date" required value="${lease ? escapeHtml(formatDateForInput(lease.leaseEnd)) : ''}"></div></div><div class="form-group"><label for="priorLeaseType">Lease type</label><select id="priorLeaseType" name="leaseType"><option value="fmr" ${lease?.leaseType !== 'section8' ? 'selected' : ''}>Free Market Rent</option><option value="section8" ${lease?.leaseType === 'section8' ? 'selected' : ''}>Section 8</option></select></div><div class="profile-form-grid">${charges.map(([name,label]) => `<div class="form-group"><label for="priorLease_${name}">${label} ($)</label><input id="priorLease_${name}" name="${name}" type="number" min="0" step="0.01" required value="${escapeHtml(String(values[name] ?? 0))}"></div>`).join('')}</div><p role="alert" id="tenantPriorLeaseError"></p><div class="modal-buttons"><button type="button" class="btn-secondary" onclick="closeModal('tenantPriorLeaseModal')">Cancel</button><button type="submit" class="btn-primary"><i class="fas fa-save" aria-hidden="true"></i> Save previous lease</button></div></form></div>`;
+    openModal('tenantPriorLeaseModal');
+}
+
+async function saveTenantPriorLease(event) {
+    event.preventDefault();
+    const form = event.target;
+    const tenant = getWorkspaceTenantRecord(form.dataset.tenantId);
+    const propertyId = portfolioPropertyId(tenant);
+    if (!tenant || !propertyId) return showNotification('Tenant property not found','error');
+    const fields = form.elements;
+    const priorLease = {leaseStart:dateInputToISOAtNoon(fields.leaseStart.value),leaseEnd:dateInputToISOAtNoon(fields.leaseEnd.value),leaseType:fields.leaseType.value};
+    for (const key of ['baseRent','waterFee','trashFee','adminFee','hubContribution','tenantContribution']) priorLease[key] = Number(fields[key].value);
+    priorLease.additionalFee = {amount:Number(fields.additionalFee.value)};
+    priorLease.pets = {hasPets:Number(fields.petRent.value)>0,monthlyRent:Number(fields.petRent.value)};
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    const errorNode = document.getElementById('tenantPriorLeaseError');
+    errorNode.textContent = '';
+    let saved;
+    try {
+        const body = form.dataset.leaseId ? {leaseHistoryAction:{type:'edit',id:form.dataset.leaseId,lease:priorLease}} : {priorLease};
+        const response = await fetch(`${API_URL}/properties/${propertyId}/tenants/${tenant._id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || 'Unable to save previous lease');
+        saved = result;
+    } catch (error) {
+        errorNode.textContent = error.message;
+        return;
+    } finally {
+        button.disabled = false;
+    }
+    closeModal('tenantPriorLeaseModal');
+    await refreshAfterTenantLeaseHistory(saved,propertyId,'Previous lease saved');
+}
+
+async function deleteTenantPriorLease(tenantId, leaseId, button) {
+    const tenant = getWorkspaceTenantRecord(tenantId);
+    const propertyId = portfolioPropertyId(tenant);
+    if (!tenant || !propertyId) return showNotification('Tenant property not found','error');
+    if (!confirm('Delete this previous lease? Its historical charges will be removed and payment balances recalculated.')) return;
+    button.disabled = true;
+    let saved;
+    try {
+        const response = await fetch(`${API_URL}/properties/${propertyId}/tenants/${tenant._id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({leaseHistoryAction:{type:'delete',id:leaseId}})});
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || 'Unable to delete previous lease');
+        saved = result;
+    } catch (error) {
+        showNotification(error.message,'error');
+        return;
+    } finally {
+        button.disabled = false;
+    }
+    await refreshAfterTenantLeaseHistory(saved,propertyId,'Previous lease deleted');
+}
+
+function updateWorkspaceTenant(saved) {
+    for (const key of ['tenants','allTenants']) state[key] = (state[key] || []).map(record => String(record._id) === String(saved._id) ? {...record,...saved} : record);
+    state.portfolioTenantsWithBalance = (state.portfolioTenantsWithBalance || []).map(entry => String(entry.tenant?._id) === String(saved._id) ? {...entry,tenant:{...entry.tenant,...saved}} : entry);
+}
+
+async function refreshAfterTenantLeaseHistory(saved, propertyId, message) {
+    updateWorkspaceTenant(saved);
+    invalidateCache('tenants','payments');
+    state.portfolioPaymentsLoaded = false;
+    state.propertyOverviewData = null;
+    showNotification(`${message} and payment balances recalculated`,'success');
+    try {
+        if (state.portfolioMode) await renderUnifiedPortfolioWorkspace(false);
+        else {
+            await loadPayments(propertyId,true);
+            renderTenants();
+            await viewTenantDetails(saved._id);
+        }
+    } catch (error) {
+        showNotification(`${message}. Reload the workspace to see updated balances.`,'info');
+    }
+}
+
 // Reset car fields on form reset
 function resetTenantForm() {
     document.getElementById('addTenantForm').reset();
@@ -26,6 +203,7 @@ function resetTenantForm() {
     // Reset fallback property selector to current property (if any)
     const propSelect = document.getElementById('tenantProperty');
     if (propSelect) {
+        propSelect.disabled = false;
         propSelect.innerHTML = '<option value="">Current property</option>' +
             (state.properties || []).map(p => `<option value="${p._id}">${p.name}</option>`).join('');
         if (state.currentProperty?._id) {
@@ -35,8 +213,10 @@ function resetTenantForm() {
 }
 
 function openTenantTermination(tenantId) {
-    const tenant = (state.tenants || []).find(t => String(t._id) === String(tenantId));
+    const tenant = getWorkspaceTenantRecord(tenantId);
     if (!tenant) { showNotification('Tenant not found', 'error'); return; }
+    const propertyId = portfolioPropertyId(tenant);
+    if (!propertyId) { showNotification('Tenant property not found', 'error'); return; }
     let modal = document.getElementById('tenantTerminationModal');
     if (!modal) {
         modal = document.createElement('div');
@@ -45,6 +225,8 @@ function openTenantTermination(tenantId) {
         document.body.appendChild(modal);
     }
     modal.dataset.tenantId = tenantId;
+    modal.dataset.propertyId = propertyId;
+    modal.dataset.portfolioMode = state.portfolioMode ? 'true' : 'false';
     const previous = tenant.termination || {};
     const today = new Date();
     const defaultDate = previous.effectiveDate || (tenant.leaseEnd && new Date(tenant.leaseEnd) < today ? tenant.leaseEnd : today);
@@ -70,7 +252,7 @@ function openTenantTermination(tenantId) {
 
 function updateTerminationRentReview() {
     const modal = document.getElementById('tenantTerminationModal');
-    const tenant = (state.tenants || []).find(t => String(t._id) === String(modal.dataset.tenantId));
+    const tenant = getWorkspaceTenantRecord(modal.dataset.tenantId);
     const date = document.getElementById('terminationDate').value;
     if (!date || !tenant) return;
     const periodDate = new Date(`${date}T12:00:00`);
@@ -83,7 +265,7 @@ async function saveTenantTermination(event) {
     event.preventDefault();
     const modal = document.getElementById('tenantTerminationModal');
     const tenantId = modal.dataset.tenantId;
-    const propertyId = state.currentProperty._id;
+    const propertyId = modal.dataset.propertyId;
     const button = event.target.querySelector('button[type="submit"]');
     button.disabled = true;
     try {
@@ -101,11 +283,21 @@ async function saveTenantTermination(event) {
         if (!response.ok) throw new Error(result.message || 'Unable to terminate lease');
         invalidateCache('tenants','units','payments');
         state.propertyOverviewData = null;
-        await Promise.all([loadTenants(propertyId,true),loadUnits(propertyId,true),loadPayments(propertyId,true),loadAllUnitsAndTenants()]);
-        renderTenants();
         closeModal('tenantTerminationModal');
         showNotification('Termination saved. Tenant history and outstanding debt are preserved.', 'success');
-        if (state.currentTab === 'overview') await renderPropertyOverview(true);
+        try {
+        if (modal.dataset.portfolioMode === 'true') {
+            state.portfolioPaymentsLoaded = false;
+            updateWorkspaceTenant(result);
+            await renderUnifiedPortfolioWorkspace(false);
+        } else {
+            await Promise.all([loadTenants(propertyId,true),loadUnits(propertyId,true),loadPayments(propertyId,true),loadAllUnitsAndTenants()]);
+            renderTenants();
+        }
+        if (modal.dataset.portfolioMode !== 'true' && state.currentTab === 'overview') await renderPropertyOverview(true);
+        } catch (error) {
+            showNotification('Termination was saved. Reload the workspace to see updated details.','info');
+        }
     } catch (error) {
         console.error('Tenant termination error:',error);
         showNotification(error.message,'error');
@@ -497,6 +689,7 @@ function renderTenants() {
             <div class="tenant-header">
                 <div class="tenant-avatar-small">${initials}</div>
                 <h3><button type="button" class="tenant-name-button" onclick="viewTenantDetails('${tenant._id}')" title="View tenant details">${escapeHtml(tenant.name)}</button></h3>
+                ${renderTenantCardActions(tenant)}
             </div>
             <div class="tenant-card-scroll">
                 <div class="tenant-card-layout">
@@ -538,18 +731,9 @@ function renderTenants() {
                                 <div class="tenant-section-title"><i class="fas fa-user-shield"></i> Emergency</div>
                                 ${emergency}
                             </div>
+                            ${renderTenantLeaseHistory(tenant,false)}
                         </div>
-                        <div class="tenant-actions">
-                            <button type="button" class="btn-secondary" onclick="openTenantTermination('${tenant._id}')">${tenant.leaseStatus === 'terminated' ? 'Review termination / move-out' : 'Terminate lease'}</button>
-                            ${isFormer ? `<button type="button" class="btn-secondary" onclick="openTenantBalanceModal('${tenant._id}')">Former rent balance: ${formerRentBalance === null ? 'Needs lease-date review' : tenantCurrency(formerRentBalance)}</button><span class="task-meta">${tenant.termination?.effectiveDate ? `Terminated ${formatDateDisplay(tenant.termination.effectiveDate)} · ${tenant.termination.possessionReturned ? 'Possession returned' : 'Possession not confirmed'}` : 'Review lease end and possession'} · ${formerRentBalance === 0 ? 'Rent settled (deposit review separate)' : 'Ledger remains open'}</span>` : ''}
-                            <button type="button" class="btn-secondary" data-eviction-tenant="${tenant._id}" onclick="openEvictionCases('${tenant._id}')">Eviction case</button>
-                            <button type="button" onclick="editTenant('${tenant._id}')" class="btn-secondary" aria-label="Edit tenant" title="Edit tenant">
-                                <i class="fas fa-edit" aria-hidden="true"></i>
-                            </button>
-                            <button onclick="deleteTenant('${tenant._id}')" class="btn-icon delete-btn" title="Delete Tenant">
-                                <i class="fas fa-trash"></i>
-                            </button>
-                        </div>
+                        ${isFormer ? `<div class="tenant-actions"><button type="button" class="btn-secondary" onclick="openTenantBalanceModal('${tenant._id}')">Former rent balance: ${formerRentBalance === null ? 'Needs lease-date review' : tenantCurrency(formerRentBalance)}</button><span class="task-meta">${tenant.termination?.effectiveDate ? `Terminated ${formatDateDisplay(tenant.termination.effectiveDate)} · ${tenant.termination.possessionReturned ? 'Possession returned' : 'Possession not confirmed'}` : 'Review lease end and possession'} · ${formerRentBalance === 0 ? 'Rent settled (deposit review separate)' : 'Ledger remains open'}</span></div>` : ''}
                     </div>
                     <div class="maintenance-thread compact-maintenance-thread tenant-card-thread">
                         <div class="tenant-card-thread-header">
@@ -938,8 +1122,19 @@ async function viewTenantDetails(tenantId) {
 
 async function editTenant(tenantId) {
     try {
-        const tenant = state.tenants.find(t => t._id === tenantId);
+        const tenant = getWorkspaceTenantRecord(tenantId);
         if (!tenant) throw new Error('Tenant not found');
+        const propertyId = portfolioPropertyId(tenant);
+        if (!propertyId) throw new Error('Tenant property not found');
+        const portfolioMode = state.portfolioMode === true;
+        let tenantUnits = state.units || [];
+        if (portfolioMode) {
+            const response = await fetch(`${API_URL}/properties/${propertyId}/units`);
+            if (!response.ok) throw new Error('Unable to load tenant property units');
+            const data = await response.json();
+            if (!Array.isArray(data.property?.units)) throw new Error('Unable to load tenant property units');
+            tenantUnits = data.property.units;
+        }
 
         // Populate form fields (defensive: check if element exists before setting value)
         const setVal = (id, val) => {
@@ -1052,7 +1247,13 @@ async function editTenant(tenantId) {
             });
         }
 
-        renderTenantUnitOptions(state.units || [], tenant.unitId);
+        const propertySelect = document.getElementById('tenantProperty');
+        if (propertySelect && portfolioMode) {
+            propertySelect.innerHTML = (state.properties || []).map(property => `<option value="${escapeHtml(property._id)}">${escapeHtml(property.name)}</option>`).join('');
+            propertySelect.value = propertyId;
+            propertySelect.disabled = true;
+        } else if (propertySelect) propertySelect.disabled = false;
+        renderTenantUnitOptions(tenantUnits, tenant.unitId);
 
         // Open modal in edit mode
         openModal('addTenantModal');
@@ -1065,6 +1266,8 @@ async function editTenant(tenantId) {
         // Store the tenantId for update and mark as edit mode
         form.dataset.editMode = 'true';
         form.dataset.tenantId = tenantId;
+        form.dataset.propertyId = propertyId;
+        form.dataset.portfolioMode = portfolioMode ? 'true' : 'false';
 
         // Remove the previous event listener and add new one
         form.onsubmit = null;
@@ -1074,12 +1277,12 @@ async function editTenant(tenantId) {
         };
     } catch (error) {
         console.error('Error editing tenant:', error);
-        showNotification('Error editing tenant', 'error');
+        showNotification(error.message || 'Error editing tenant', 'error');
     }
 }
 
 async function handleUpdateTenant(tenantId) {
-    const tenant = state.tenants.find(t => t._id === tenantId);
+    const tenant = getWorkspaceTenantRecord(tenantId);
     if (!tenant) {
         showNotification('Tenant not found', 'error');
         return;
@@ -1182,7 +1385,10 @@ async function handleUpdateTenant(tenantId) {
     showLoader();
     try {
         // Update tenant
-        const response = await fetch(`${API_URL}/properties/${state.currentProperty._id}/tenants/${tenantId}`, {
+        const form = document.getElementById('addTenantForm');
+        const propertyId = form.dataset.propertyId || portfolioPropertyId(tenant);
+        const portfolioMode = form.dataset.portfolioMode === 'true';
+        const response = await fetch(`${API_URL}/properties/${propertyId}/tenants/${tenantId}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(tenantData)
@@ -1191,18 +1397,18 @@ async function handleUpdateTenant(tenantId) {
         const result = await response.json();
         if (!response.ok) throw new Error(result.message || 'Failed to update tenant');
 
-        invalidateCache('tenants','units');
-        await Promise.all([
-            refreshContent('tenants'),
-            refreshContent('units')
-        ]);
-        
+        invalidateCache('tenants','units','payments');
+        state.portfolioPaymentsLoaded = false;
+        state.propertyOverviewData = null;
         // Reset form and close modal
-        const form = document.getElementById('addTenantForm');
         form.reset();
         form.dataset.editMode = 'false';
         form.dataset.tenantId = '';
+        form.dataset.propertyId = '';
+        form.dataset.portfolioMode = 'false';
         form.onsubmit = null;
+        const propertySelect = document.getElementById('tenantProperty');
+        if (propertySelect) propertySelect.disabled = false;
         
         // Reset the submit button text
         const submitButton = form.querySelector('button[type="submit"]');
@@ -1214,7 +1420,21 @@ async function handleUpdateTenant(tenantId) {
         
         closeModal('addTenantModal');
         showNotification('Tenant updated successfully', 'success');
-    runWhenIdle(() => loadAllUnitsAndTenants());
+        try {
+            if (portfolioMode) {
+                updateWorkspaceTenant(result);
+                await renderUnifiedPortfolioWorkspace(false);
+            } else {
+                await Promise.all([
+                    refreshContent('tenants'),
+                    refreshContent('units'),
+                    refreshContent('payments')
+                ]);
+                runWhenIdle(() => loadAllUnitsAndTenants());
+            }
+        } catch (error) {
+            showNotification('Tenant was saved. Reload the workspace to see updated details.','info');
+        }
     } catch (error) {
         console.error('Error updating tenant:', error);
         showNotification(error.message || 'Error updating tenant', 'error');

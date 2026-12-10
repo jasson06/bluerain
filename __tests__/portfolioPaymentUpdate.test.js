@@ -56,6 +56,54 @@ function setup() {
     return {context,state,rows,nodes,form,payment};
 }
 
+test('Coming Rent payment options include the clicked tenant and unit with populated property references', () => {
+    const {context,state,nodes} = setup();
+    state.allTenants = [{_id:'alice',projectId:{_id:'property'}},{_id:'bob',projectId:'other'}];
+    state.allUnits = [{_id:'unit',projectId:{_id:'property'}},{_id:'other-unit',projectId:'other'}];
+    nodes.paymentTenant = {};
+    nodes.paymentUnit = {};
+    context.populatePaymentTenantSelect();
+    context.populatePaymentUnitSelect();
+    expect(nodes.paymentTenant.innerHTML).toContain('value="alice"');
+    expect(nodes.paymentTenant.innerHTML).not.toContain('value="bob"');
+    expect(nodes.paymentUnit.innerHTML).toContain('value="unit"');
+    expect(nodes.paymentUnit.innerHTML).not.toContain('value="other-unit"');
+});
+
+test.each([false,true])('Coming Rent preselects the row tenant and unit with incomplete caches (stale: %s)', stale => {
+    const {context,state,nodes,form} = setup();
+    const tenant = {_id:'alice',name:'Alice',projectId:{_id:'property'},unitId:{_id:'unit',number:'101'}};
+    state.portfolioTenantsWithBalance = [{tenant}];
+    state.properties = [{_id:'property',name:'Property'}];
+    state.allTenants = stale ? [{_id:'bob',projectId:'property'}] : [];
+    state.allUnits = stale ? [{_id:'other-unit',projectId:'property'}] : [];
+    state.tenants = [];
+    state.units = [];
+    nodes.addPaymentForm = form;
+    nodes.paymentApplyTo = {dispatchEvent:jest.fn()};
+    nodes.paymentType = {dispatchEvent:jest.fn()};
+    for (const id of ['paymentProperty','paymentTenant','paymentUnit']) {
+        let value = '';
+        nodes[id] = {
+            innerHTML:'',
+            get value() { return value; },
+            set value(next) { value = this.innerHTML.includes(`value="${next}"`) ? next : ''; },
+            addEventListener(type,handler) { this.handler = handler; },
+            dispatchEvent() { this.handler?.call(this); }
+        };
+    }
+    const startup = source('property-management.js');
+    vm.runInContext(startup.slice(startup.indexOf("document.getElementById('paymentTenant')?.addEventListener('change'"),startup.indexOf('// Auto-select assigned tenant when unit')),context);
+    context.Event = class { constructor(type) { this.type = type; } };
+    context.currentPaymentPeriod = () => '2020-06';
+    context.openModal = jest.fn();
+    context.openPaymentModalForTenantAndProperty('alice','property',false);
+    expect(nodes.paymentProperty.value).toBe('property');
+    expect(nodes.paymentTenant.value).toBe('alice');
+    expect(nodes.paymentUnit.value).toBe('unit');
+    expect(context.openModal).toHaveBeenCalledWith('addPaymentModal');
+});
+
 test('saving updates only the tenant row without refreshing the portfolio or losing controls', async () => {
     const {context,state,rows,nodes,form} = setup();
     const otherRow = JSON.stringify(rows[1]);
