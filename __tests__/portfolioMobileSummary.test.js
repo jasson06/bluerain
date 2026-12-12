@@ -87,7 +87,115 @@ async function setupRent(width) {
     return {window, table, row, cells, attributes, legacyRender, root, context, state};
 }
 
+function setupPropertyCovers(managerSessionRequest) {
+    const root = {
+        isConnected: true, rows: [], notices: [],
+        set innerHTML(html) {
+            this.html = html;
+            this.notices = [];
+            this.rows = [...html.matchAll(/data-portfolio-property-id="([^"]+)"/g)].map(match => {
+                const placeholder = {title: 'No property photo', children: [], appendChild(child) { this.children.push(child); }};
+                return {dataset: {portfolioPropertyId: match[1]}, placeholder, querySelector: () => placeholder};
+            });
+        },
+        get innerHTML() { return this.html; },
+        querySelectorAll(selector) {
+            return selector === '[data-portfolio-property-id]' ? this.rows : this.rows.map(row => row.placeholder);
+        },
+        prepend(notice) { this.notices.unshift(notice); }
+    };
+    const createElement = tag => ({
+        tag, children: [], listeners: {},
+        setAttribute(name, value) { this[name] = value; },
+        addEventListener(type, handler) { this.listeners[type] = handler; },
+        appendChild(child) { this.children.push(child); },
+        remove() { this.removed = true; root.notices = root.notices.filter(notice => notice !== this); }
+    });
+    const state = {
+        portfolioMode: true, portfolioWorkspaceMode: 'properties',
+        portfolioPageCache: {}, portfolioPageData: {}, portfolioRowsPerPage: 15
+    };
+    const data = {records: [
+        {property: {_id: 'p1', name: 'First'}, tenants: 2},
+        {property: {_id: 'p2', name: 'Second'}, tenants: 0}
+    ]};
+    const window = {};
+    const context = vm.createContext({
+        state, window, URL, URLSearchParams, console: {error: jest.fn()},
+        location: {href: 'https://example.test/property-management.html'},
+        history: {replaceState: jest.fn()},
+        document: {
+            getElementById: id => id === 'portfolioComparisonTable' ? root : null,
+            querySelectorAll: () => [], createElement
+        },
+        getPortfolioExecutiveRange: () => ({from: '2026-12-01', to: '2026-12-31', timeZone: 'UTC'}),
+        fetch: jest.fn(async () => ({ok: true, json: async () => data})),
+        managerSessionRequest,
+        escapeHtml: value => String(value),
+        portfolioMoney: value => `$${value}`,
+        renderPortfolioOverview() {}, renderPortfolioExecutiveDashboard() {},
+        renderUnifiedPortfolioWorkspace() {}, renderGlobalSearchResults() {},
+        addPortfolioPageSizeToPagination() {}, syncPortfolioComparisonAction() {},
+        requestAnimationFrame() {}
+    });
+    vm.runInContext(script, context);
+    return {root, state, context, data};
+}
+
 describe('portfolio compact mobile summaries', () => {
+    test('property rows fetch covers in one batch and retain navigation and placeholders', async () => {
+        const request = jest.fn(async () => ({ok: true, json: async () => ({
+            covers: [{projectId: 'p1', thumbnail: '/cover.webp'}, {projectId: 'p2', thumbnail: null}]
+        })}));
+        const {root, context} = setupPropertyCovers(request);
+        await context.renderUnifiedPortfolioWorkspace(false);
+        await new Promise(setImmediate);
+        expect(request).toHaveBeenCalledTimes(1);
+        expect(decodeURIComponent(request.mock.calls[0][0])).toContain('projectIds=p1,p2');
+        expect(root.innerHTML).toContain("onclick=\"selectProperty('p1')\"");
+        expect(root.rows[0].placeholder.children[0]).toMatchObject({src: '/cover.webp', loading: 'lazy', decoding: 'async', alt: ''});
+        expect(root.rows[1].placeholder.children).toHaveLength(0);
+        root.rows[0].placeholder.children[0].listeners.error();
+        expect(root.rows[0].placeholder.title).toBe('Property photo unavailable');
+    });
+
+    test('stale cover responses cannot update a newer page', async () => {
+        let finishFirst;
+        const request = jest.fn().mockReturnValueOnce(new Promise(resolve => { finishFirst = resolve; }))
+            .mockResolvedValueOnce({ok: true, json: async () => ({
+                covers: [{projectId: 'p1', thumbnail: '/new.webp'}, {projectId: 'p2', thumbnail: null}]
+            })});
+        const {root, context} = setupPropertyCovers(request);
+        await context.renderUnifiedPortfolioWorkspace(false);
+        await context.renderUnifiedPortfolioWorkspace(false);
+        await new Promise(setImmediate);
+        finishFirst({ok: true, json: async () => ({
+            covers: [{projectId: 'p1', thumbnail: '/old.webp'}, {projectId: 'p2', thumbnail: null}]
+        })});
+        await new Promise(setImmediate);
+        expect(root.rows[0].placeholder.children).toHaveLength(1);
+        expect(root.rows[0].placeholder.children[0].src).toBe('/new.webp');
+        expect(context.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    test('cover failures offer a retry without replacing the property rows', async () => {
+        const request = jest.fn().mockResolvedValueOnce({ok: false})
+            .mockResolvedValueOnce({ok: true, json: async () => ({
+                covers: [{projectId: 'p1', thumbnail: '/retry.webp'}, {projectId: 'p2', thumbnail: null}]
+            })});
+        const {root, context} = setupPropertyCovers(request);
+        await context.renderUnifiedPortfolioWorkspace(false);
+        await new Promise(setImmediate);
+        expect(root.rows).toHaveLength(2);
+        expect(root.notices[0].textContent).toContain('Unable to load property photos');
+        expect(root.rows[0].placeholder.title).toBe('Property photo unavailable');
+        root.notices[0].children[0].listeners.click();
+        await new Promise(setImmediate);
+        expect(root.notices).toHaveLength(0);
+        expect(root.rows[0].placeholder.children[0].src).toBe('/retry.webp');
+        expect(root.rows[1].placeholder.title).toBe('No property photo');
+    });
+
     test('payment summary refresh updates KPI values without replacing the workspace or KPI elements', async () => {
         const {window,context,state,root} = await setupRent(1200);
         state.portfolioMode = true;

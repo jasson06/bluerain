@@ -797,7 +797,7 @@ function calculateOccupancyRate(units) {
     return `${Math.round((occupiedUnits / units.length) * 100)}%`;
 }
 
-function showNotification(message, type = 'info') {
+function showNotification(message, type = 'info', duration = null) {
     const container = document.getElementById('notification');
     const variants = {
         success: { label: 'Success', icon: 'fa-check-circle' },
@@ -827,7 +827,7 @@ function showNotification(message, type = 'info') {
     notification.append(icon, content, close);
     container.appendChild(notification);
 
-    let remaining = Math.max(8000, text.textContent.length * 50);
+    let remaining = duration ?? Math.max(8000, text.textContent.length * 50);
     let startedAt;
     let timer;
     let leaving = false;

@@ -282,6 +282,7 @@ function viewUnitDetails(unitId) {
         <p><strong>Bedrooms:</strong> ${unit.bedrooms || 'N/A'} | <strong>Bathrooms:</strong> ${unit.bathrooms || 'N/A'}</p>
         <p><strong>Floor:</strong> ${unit.floor || 'N/A'} | <strong>Square Feet:</strong> ${unit.sqft || 'N/A'}</p>
       </div>
+      <div class="unit-section" id="unitMarketingGallery"></div>
       <div class="unit-section">
         <h3>Amenities & Features</h3>
         ${amenitiesHtml}
@@ -305,6 +306,7 @@ function viewUnitDetails(unitId) {
 
     document.getElementById('unitDetailsBody').innerHTML = html;
     openModal('viewUnitModal');
+    loadMarketingGallery(document.getElementById('unitMarketingGallery'), state.currentProperty._id, unitId);
 }
 
 function exportUtilityReport() {

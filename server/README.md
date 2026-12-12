@@ -25,6 +25,98 @@ To edit a flow, change its module. To add an endpoint, export its registration f
 
 No endpoint was removed or renamed. Existing `maintenance-qc.js` and `eviction-cases.js` integrations retain their registration and setup locations.
 
+## Website photo galleries
+
+The **Website photos** section in the **Property** tab and unit details show
+public website galleries. Select a photo or **View all photos** to browse
+with the previous/next buttons or arrow keys; Escape closes the viewer.
+Unit cards show up to three lazy-loaded previews and a link to the remaining
+photos. Uploaded photos use thumbnails; existing website photos use their
+original files.
+Portfolio Overview shows the first photo of the property's first mapped listing,
+using one authenticated cover request per visible page. Unmapped properties
+show a placeholder.
+Expand **Manage uploaded photos** to reorder, set the cover, or remove uploads.
+The first photo is the cover. Select **Upload** to choose photos and start
+uploading immediately, or drag and drop multiple photos. Managers can also
+reorder or remove uploads; changes appear on the
+website on its next load. Uploads require a manager session and accept JPEG,
+PNG, WebP, or GIF images (20 MB and 60 megapixels maximum per image). Photos
+are uploaded one at a time. New images are converted to WebP and a thumbnail is
+created. Website cards use thumbnails; full images load when viewed. Gallery
+metadata is not cached, and generated image URLs are immutable and cacheable.
+
+To link a listing in the interface, select a property, open **Property**, and
+choose **Map website listing** under **Website photos**.
+Review the suggested address and unit matches, or select a listing and units
+manually, then choose **Save mapping**. Existing website photos remain in
+place and are displayed read-only; mapping does not copy or import them.
+Unmatched units can be linked later;
+they must be linked before photos can be uploaded for them. The same mapping
+button appears in unit details. A listing already linked to another property
+cannot be reassigned here.
+
+For bulk mapping, back up MongoDB and the persistent upload directory and
+prepare a reviewed mapping:
+
+1. With the intended `MONGO_URI` configured, run
+   `node server/migrate-marketing-galleries.js --suggest > /tmp/marketing-gallery-mapping.json`.
+   This only reads MongoDB. It suggests projects with a unique matching street,
+   city, and state, also checking ZIP when the project has one. Common street
+   abbreviations are normalized. Projects with a second address line and
+   ambiguous matches are left blank. Unit numbers are suggested only when
+   unique and exact; a single-family home requires exactly one backend unit.
+   Warnings for unmatched entries are printed separately from the JSON.
+   To start entirely by hand instead, use `--template` in place of `--suggest`.
+2. Review every suggestion and fill blank `projectId` and unit IDs manually.
+   The `home` entry is the single-family home's unit. Review the two Regina
+   listings especially: they may reference the same project but must retain
+   their separate listing IDs. IDs can be found using the existing projects
+   and property-units APIs. Create any missing backend units before mapping.
+   No names or unit ordering are guessed.
+3. With the intended `MONGO_URI` configured, run
+   `node server/migrate-marketing-galleries.js --check /tmp/marketing-gallery-mapping.json`.
+   Review its addresses, project IDs, and backend unit numbers. It validates
+   references without writing to MongoDB. To process complete listings while
+   others still need manual mapping, use `--check-ready` instead; it reports
+   every skipped listing and still rejects invalid IDs.
+4. Run `node server/migrate-marketing-galleries.js --apply /tmp/marketing-gallery-mapping.json`
+   against that same database. It saves missing mappings without copying
+   existing photos or overwriting saved galleries.
+   Use `--apply-ready` instead to map only complete listings after
+   `--check-ready`. Skipped listings retain their existing website photos.
+   Either command can be rerun after an interruption or after completing more
+   mappings. Keep the mapping and backups for rollback; restore both MongoDB
+   and upload storage together if needed.
+
+The homepage and manager view use the existing hardcoded photos when a
+property or unit has no uploaded photos. New uploads replace that fallback
+for the relevant gallery; removing the last upload brings the existing photos
+back. During an API error the homepage shows the existing photos and an error.
+Existing photos load lazily in management without generating copies or
+thumbnails, so their original file sizes affect load time. The large homepage
+banner is separate from these listing galleries.
+
+Each gallery holds associations to photo URLs. Removing an association does
+not delete a shared source file, and it does not remove a copy from another
+gallery. Uploaded files are deliberately retained after removal or an
+ambiguous database failure; storage should be monitored and any later cleanup
+must verify references before deleting files. Existing static images are
+never removed by mapping or gallery controls. Legacy records containing
+previously imported static photo references are preserved but ignored in
+uploaded galleries; existing generated files are not deleted. New website
+listings still require listing data and an explicit gallery mapping.
+
+## Website page views
+
+The Portfolio Overview's Website views card shows the all-time count since
+tracking was enabled and opens the homepage. Each load or refresh of the public
+homepage that successfully reaches the server counts once, including visits by
+managers and automated browsers. This is not a unique-visitor count and cannot
+include earlier visits. The counter stores only an aggregate number, without
+visitor identifiers or cookies. The count is available to authenticated managers;
+use the dashboard refresh button to reload it.
+
 ## Maintenance invoices
 
 Maintenance responses include an `invoices` array derived from invoice lines

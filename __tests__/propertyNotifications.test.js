@@ -64,6 +64,18 @@ test('long messages receive additional reading time and are rendered as text', (
     expect(notification.classes.has('is-leaving')).toBe(true);
 });
 
+test('a specific duration dismisses the notification after that interval', () => {
+    const { container, show } = setup();
+    show('Brief notice', 'info', 5000);
+    const notification = container.children[0];
+    jest.advanceTimersByTime(4999);
+    expect(notification.classes.has('is-leaving')).toBe(false);
+    jest.advanceTimersByTime(1);
+    expect(notification.classes.has('is-leaving')).toBe(true);
+    jest.advanceTimersByTime(350);
+    expect(container.children).toHaveLength(0);
+});
+
 test.each([
     ['mouseenter', 'mouseleave'],
     ['focusin', 'focusout']

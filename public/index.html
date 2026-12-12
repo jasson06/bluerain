@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Blue Rain Real Estate | Portfolio</title>
   <meta name="description" content="Browse properties, units, photos, and availability. Apply online." />
+  <script>
+    fetch('/api/public/index-page-views', { method: 'POST', keepalive: true, cache: 'no-store' })
+      .then(response => { if (!response.ok) throw new Error('Unable to record page view'); })
+      .catch(error => console.error('Homepage page view error:', error));
+  </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1624,6 +1629,49 @@ const APPLY_URL = "https://bluerainrealestate.com/blue-rain-rental-application.h
       }))
     ];
 
+async function hydrateMarketingGalleries() {
+  const properties = [...multifamily, ...singlefamily];
+  const original = new Map(properties.map(property => [property.id, {
+    hero: property.hero, heroPhotos: property.heroPhotos, cardPhotos: property.cardPhotos, photos: property.photos,
+    records: allRecords.filter(record => record.key.startsWith(`${property.id}::`)).map(record => [record, record.photos])
+  }]));
+  const restore = property => {
+    const saved = original.get(property.id);
+    Object.assign(property, { hero: saved.hero, heroPhotos: saved.heroPhotos, cardPhotos: saved.cardPhotos, photos: saved.photos });
+    saved.records.forEach(([record, photos]) => { record.photos = photos; });
+  };
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    let response;
+    try { response = await fetch('/api/public/marketing-galleries', { signal: controller.signal, cache: 'no-store' }); }
+    finally { clearTimeout(timeout); }
+    if (!response.ok) throw new Error(`Photo service returned ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data.galleries)) throw new Error('Invalid photo service response');
+    for (const property of properties) {
+      const propertyGallery = data.galleries.find(g => g.listingId === property.id && g.unitLabel === null);
+      if (propertyGallery && propertyGallery.photos.length) {
+        property.heroPhotos = propertyGallery.photos.map(photo => photo.url);
+        property.cardPhotos = propertyGallery.photos.map(photo => photo.thumbnail);
+        property.hero = property.cardPhotos[0];
+      }
+      for (const gallery of data.galleries.filter(g => g.listingId === property.id && g.unitLabel !== null)) {
+        const record = allRecords.find(item => item.key === `${property.id}::${gallery.unitLabel}`);
+        if (record && gallery.photos.length) record.photos = gallery.photos.map(photo => photo.url);
+      }
+    }
+  } catch (error) {
+    console.error('Unable to load website photos:', error);
+    properties.forEach(restore);
+    const notice = document.createElement('p');
+    notice.setAttribute('role', 'alert');
+    notice.textContent = 'Updated photos are temporarily unavailable. Showing existing photos.';
+    notice.style.cssText = 'padding:12px;text-align:center;background:#fff3cd;color:#493800';
+    document.body.prepend(notice);
+  }
+}
+
 // Hydrate unit availability from backend so marketing site reflects live statuses
 async function hydrateAvailabilityFromServer() {
   try {
@@ -2266,7 +2314,7 @@ function renderMF(){
     mountPhotoCycler({
       wrapEl: el.querySelector(".img"),
       imgEl: el.querySelector(".img img"),
-      photos: p.heroPhotos
+      photos: p.cardPhotos || p.heroPhotos
     });
 
     frag.appendChild(el);
@@ -2325,7 +2373,7 @@ function renderSFH(){
     mountPhotoCycler({
       wrapEl: el.querySelector(".img"),
       imgEl: el.querySelector(".img img"),
-      photos: h.heroPhotos
+      photos: h.cardPhotos || h.heroPhotos
     });
 
     frag.appendChild(el);
@@ -2787,10 +2835,12 @@ function boot(){
 
   wireUI();
   initMap();
+  const galleryLoad = hydrateMarketingGalleries();
   renderMF();
   renderSFH();
   updateStats();
   applyFilters();
+  galleryLoad.then(() => { renderMF(); renderSFH(); applyFilters(); });
 
   // Asynchronously sync availability from backend so statuses stay in sync
   hydrateAvailabilityFromServer();

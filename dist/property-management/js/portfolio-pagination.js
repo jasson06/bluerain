@@ -264,6 +264,59 @@
         pager.innerHTML = `<label class="portfolio-page-size">Rows per page <select id="portfolioPageSize" class="pm-page-size" aria-label="Rows per page">${[10, 15, 25, 50].map(limit => `<option value="${limit}" ${limit === paging.limit ? 'selected' : ''}>${limit}</option>`).join('')}</select></label><button type="button" ${previousDisabled ? 'disabled' : ''} data-portfolio-page-step="-1" aria-label="Previous page"><i class="fas fa-chevron-left"></i></button><span class="task-meta" aria-live="polite">Page ${paging.page} of ${Math.max(1, paging.totalPages)} · ${paging.total} records</span><button type="button" ${nextDisabled ? 'disabled' : ''} data-portfolio-page-step="1" aria-label="Next page"><i class="fas fa-chevron-right"></i></button>`;
     }
 
+    async function loadPropertyCovers(root, records) {
+        const ids = [...new Set(records.map(row => String(row.property._id)))];
+        if (!ids.length) return;
+        const request = workspaceRequest;
+        const isCurrent = () => request === workspaceRequest && root.isConnected &&
+            state.portfolioMode && state.portfolioWorkspaceMode === 'properties';
+        try {
+            const response = await managerSessionRequest(`/api/marketing-galleries/property-covers?projectIds=${encodeURIComponent(ids.join(','))}`, {});
+            if (!response.ok) throw new Error('Unable to load property photos.');
+            const data = await response.json();
+            if (!Array.isArray(data.covers)) throw new Error('Invalid property photo response.');
+            const covers = new Map(data.covers.map(cover => [cover.projectId, cover.thumbnail]));
+            if (ids.some(id => !covers.has(id))) throw new Error('Incomplete property photo response.');
+            if (!isCurrent()) return;
+            root.querySelectorAll('[data-portfolio-property-id]').forEach(row => {
+                const placeholder = row.querySelector('.portfolio-property-cover');
+                const url = covers.get(row.dataset.portfolioPropertyId);
+                placeholder.title = 'No property photo';
+                if (!url) return;
+                const image = document.createElement('img');
+                image.alt = '';
+                image.loading = 'lazy';
+                image.decoding = 'async';
+                image.addEventListener('error', () => {
+                    image.remove();
+                    placeholder.title = 'Property photo unavailable';
+                });
+                image.src = url;
+                placeholder.appendChild(image);
+                placeholder.title = '';
+            });
+        } catch (error) {
+            if (!isCurrent()) return;
+            console.error('Portfolio property photos error:', error);
+            root.querySelectorAll('.portfolio-property-cover').forEach(placeholder => {
+                placeholder.title = 'Property photo unavailable';
+            });
+            const notice = document.createElement('div');
+            notice.className = 'portfolio-cover-error';
+            notice.setAttribute('role', 'status');
+            notice.textContent = 'Unable to load property photos. ';
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.textContent = 'Retry';
+            retry.addEventListener('click', () => {
+                notice.remove();
+                loadPropertyCovers(root, records);
+            });
+            notice.appendChild(retry);
+            root.prepend(notice);
+        }
+    }
+
     function renderPropertyRows(data) {
         const root = document.getElementById('portfolioComparisonTable');
         if (!root) return;
@@ -274,9 +327,10 @@
         root.innerHTML = records.length ? `<table class="portfolio-performance-table"><thead><tr><th>Property</th><th>Units</th><th>Occupancy</th><th>Rent roll</th><th>Collected</th><th>Outstanding</th><th>Expenses</th><th>NOI</th><th>Maintenance</th><th>QuickBooks</th><th>Health</th><th></th></tr></thead><tbody>${records.map(row => {
             const property = row.property;
             const health = row.attention < 3 ? 'good' : row.attention < 8 ? 'warn' : 'danger';
-            return `<tr data-portfolio-property-id="${property._id}" tabindex="0" style="cursor:pointer" onclick="selectProperty('${property._id}')"><td><strong>${escapeHtml(property.name || 'Property')}</strong><div class="task-meta">${row.tenants} active tenants</div></td><td>${row.units}</td><td>${row.occupancy.toFixed(1)}%</td><td>${portfolioMoney(row.expected)}</td><td>${portfolioMoney(row.collected)}<div class="task-meta">${row.collection.toFixed(1)}%</div></td><td>${portfolioMoney(row.outstanding)}</td><td>${portfolioMoney(row.expenses)}</td><td>${portfolioMoney(row.noi)}</td><td>${row.maintenance}</td><td><span class="portfolio-health ${row.qbConnected ? 'good' : 'warn'}">${row.qbConnected ? 'Connected' : 'Local only'}</span></td><td><span class="portfolio-health ${health}">${health === 'good' ? 'Healthy' : health === 'warn' ? 'Watch' : 'Attention'}</span></td><td><button class="overview-row-action" onclick="event.stopPropagation();openPortfolioPropertySnapshot('${property._id}')">Detail</button></td></tr>`;
+            return `<tr data-portfolio-property-id="${property._id}" tabindex="0" style="cursor:pointer" onclick="selectProperty('${property._id}')"><td><div class="portfolio-property-identity"><span class="portfolio-property-cover" title="No property photo" aria-hidden="true"><i class="fas fa-building"></i></span><div><strong>${escapeHtml(property.name || 'Property')}</strong><div class="task-meta">${row.tenants} active tenants</div></div></div></td><td>${row.units}</td><td>${row.occupancy.toFixed(1)}%</td><td>${portfolioMoney(row.expected)}</td><td>${portfolioMoney(row.collected)}<div class="task-meta">${row.collection.toFixed(1)}%</div></td><td>${portfolioMoney(row.outstanding)}</td><td>${portfolioMoney(row.expenses)}</td><td>${portfolioMoney(row.noi)}</td><td>${row.maintenance}</td><td><span class="portfolio-health ${row.qbConnected ? 'good' : 'warn'}">${row.qbConnected ? 'Connected' : 'Local only'}</span></td><td><span class="portfolio-health ${health}">${health === 'good' ? 'Healthy' : health === 'warn' ? 'Watch' : 'Attention'}</span></td><td><button class="overview-row-action" onclick="event.stopPropagation();openPortfolioPropertySnapshot('${property._id}')">Detail</button></td></tr>`;
         }).join('')}</tbody></table>` : '<div class="empty-compact">No properties match the current filters.</div>';
         renderPagination(data);
+        loadPropertyCovers(root, records);
     }
 
     function recordReference(record, key) {
@@ -588,7 +642,9 @@
     function renderSummary(summary) {
         const root = document.getElementById('portfolioExecutiveKpis');
         if (!root) return;
-        root.innerHTML = summaryCards(summary).map(card => `<article class="portfolio-executive-card" data-portfolio-drill="${card[0]}" tabindex="0"><span class="portfolio-executive-icon"><i class="fas ${card[1]}"></i></span><div class="portfolio-executive-label">${card[2]}</div><div class="portfolio-executive-value">${card[3]}</div><div class="portfolio-executive-trend ${card[5]}">${card[4]}</div></article>`).join('');
+        root.innerHTML = `<a class="portfolio-executive-card portfolio-website-views" href="/index.html"><span class="portfolio-executive-icon"><i class="fas fa-globe"></i></span><div class="portfolio-executive-label">Website views</div><div class="portfolio-executive-value">Loading…</div><div class="portfolio-executive-trend">All-time page views · Open website</div></a>` +
+            summaryCards(summary).map(card => `<article class="portfolio-executive-card" data-portfolio-drill="${card[0]}" tabindex="0"><span class="portfolio-executive-icon"><i class="fas ${card[1]}"></i></span><div class="portfolio-executive-label">${card[2]}</div><div class="portfolio-executive-value">${card[3]}</div><div class="portfolio-executive-trend ${card[5]}">${card[4]}</div></article>`).join('');
+        loadWebsitePageViews(root.querySelector('.portfolio-website-views'));
         document.getElementById('portfolioExpiringLeasesCount')?.replaceChildren(String((summary.expiringLeases90 || 0) + (summary.upcomingMoveIns60 || 0)));
         document.getElementById('portfolioTenantsCount')?.replaceChildren(String(summary.activeTenants || 0));
         document.getElementById('portfolioOpenMaintenanceCount')?.replaceChildren(String(summary.openMaintenance || 0));
@@ -604,6 +660,22 @@
         const range = getPortfolioExecutiveRange();
         const meta = document.getElementById('portfolioExecutiveMeta');
         if (meta) meta.textContent = `${summary.properties || 0} properties · ${range.label} · Updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    }
+
+    async function loadWebsitePageViews(card) {
+        try {
+            const response = await managerSessionRequest('/api/website/index-page-views', {});
+            if (!response.ok) throw new Error('Unable to load website page views');
+            const data = await response.json();
+            if (!Number.isSafeInteger(data.pageViews) || data.pageViews < 0) throw new Error('Invalid website page view count');
+            if (card?.isConnected) card.querySelector('.portfolio-executive-value').textContent = data.pageViews.toLocaleString();
+        } catch (error) {
+            console.error('Website page views error:', error);
+            if (card?.isConnected) {
+                card.querySelector('.portfolio-executive-value').textContent = 'Unavailable';
+                card.querySelector('.portfolio-executive-trend').textContent = 'Refresh to retry · Open website';
+            }
+        }
     }
 
     async function loadPortfolioSummary(force = false) {
@@ -636,7 +708,7 @@
         state.portfolioPageCache[key] = {data,savedAt:Date.now()};
         state.portfolioSummary = summary;
         const root = document.getElementById('portfolioExecutiveKpis');
-        const elements = root?.querySelectorAll('.portfolio-executive-card') || [];
+        const elements = root?.querySelectorAll('.portfolio-executive-card[data-portfolio-drill]') || [];
         const cards = summaryCards(summary);
         if (elements.length === cards.length) cards.forEach((card,index) => {
             const value = elements[index].querySelector('.portfolio-executive-value');

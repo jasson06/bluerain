@@ -133,6 +133,7 @@ function renderUnits() {
                     ${statusBadge}
                 </div>
                 <div class="unit-card-body">
+                    <div class="unit-card-photos" data-unit-id="${escapeHtml(String(unit._id))}">Loading photos…</div>
                     <div class="unit-info-row">
                         <span><i class="fas fa-stairs"></i> Floor: <strong>${unit.floor || '1'}</strong></span>
                         <span><i class="fas fa-bed"></i> ${unit.bedrooms} Bed</span>
@@ -153,6 +154,7 @@ function renderUnits() {
             </div>
         `;
     }).join('');
+    if (state.currentProperty?._id) loadUnitCardPhotos(state.currentProperty._id);
 }
 
 // --- Date Helpers to avoid off-by-one (timezone) issues ---

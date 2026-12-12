@@ -106,6 +106,7 @@ async function loadTabContent(tabId, force = false) {
                 break;
             case 'propertyInfo':
                 renderPropertyProfile();
+                await loadMarketingGallery(document.getElementById('propertyMarketingGallery'), state.currentProperty._id);
                 break;
             case 'units':
                 await loadUnits(state.currentProperty._id, force);
@@ -329,6 +330,7 @@ function activateWorkspaceDestination(id){
 const item=findWorkspaceItem(id);if(!item)return;const group=workspaceNavigationGroups.find(g=>g.items.some(x=>x.id===id));if(group?.id==='management'&&!state.currentProperty){toggleWorkspacePropertyPicker(true);showNotification('Please select a property','info');return;}if(item.action!=='portfolioTasks'&&state.portfolioTasksModalMode)closePortfolioTasksModalMode();if(item.tab)navigateWorkspaceTab(item.tab);else if(item.panel)navigateWorkspacePanel(item.panel);else if(item.action==='home')window.location.href='home.html';else if(item.action==='portfolio')openPortfolioOverview();else if(item.action==='properties')toggleWorkspacePropertyPicker();else if(item.action==='portfolioTasks')openGlobalPortfolioTasksDrawer();else if(item.action==='reports'){if(state.currentProperty)window.location.href=`project-financials.html?projectId=${encodeURIComponent(state.currentProperty._id)}&source=sidebar`;else showNotification('Select a property to open financial reports','info');}else if(item.action==='quickbooks')openQuickBooksSettings();else if(item.action==='propertySettings')openPropertyProfileEditor();if(window.innerWidth<=900&&item.action!=='properties'){document.querySelector('.sidebar')?.classList.remove('visible');document.getElementById('sidebarOverlay')?.classList.remove('visible')}}
 
 function navigateWorkspaceTab(tabId,options={}){
+    if (tabId === 'propertyPhotos') tabId = 'propertyInfo';
     closeManagerProfileContainer();
     state.portfolioMode=false;
     state.sidebarPanel='';
@@ -416,7 +418,8 @@ function renderPropertyList() {
 }
 
 async function selectProperty(propertyId, options = {}) {
-    if (String(state.currentProperty?._id) !== String(propertyId) && !closeExpenseMappings()) return;
+    const propertyChanged = String(state.currentProperty?._id) !== String(propertyId);
+    if (propertyChanged && !closeExpenseMappings()) return;
     closeManagerProfileContainer();
 
     const loaderContext = options.loaderContext || (typeof window !== 'undefined' ? window.event : null);
@@ -428,9 +431,17 @@ async function selectProperty(propertyId, options = {}) {
         const requestedSection=urlParams.get('property')===String(propertyId)?urlParams.get('section'):'';
         const previousSection=state.currentTab&&document.getElementById(state.currentTab)?state.currentTab:'';
         const rememberedSection=localStorage.getItem(`pmLastSection:${propertyId}`)||'';
-        const targetSection=requestedSection||previousSection||rememberedSection||'propertyOverview';
+        const requestedTarget=requestedSection||previousSection||rememberedSection||'propertyOverview';
+        const targetSection=requestedTarget === 'propertyPhotos' ? 'propertyInfo' : requestedTarget;
         state.currentProperty = state.properties.find(p => p._id === propertyId);
         if (!state.currentProperty) throw new Error('Property not found');
+        if (propertyChanged) {
+            const photoGallery = document.getElementById('propertyMarketingGallery');
+            if (photoGallery) {
+                photoGallery.dataset.galleryRequest = '';
+                photoGallery.innerHTML = '<h3>Website photos</h3><p>Loading photos…</p>';
+            }
+        }
         state.propertyOverviewData = null;
 
         const shouldRefreshApplicationsTab = state.currentTab === 'applications';

@@ -28,6 +28,7 @@
 <link rel="stylesheet" id="property-record-pagination-style" href="./property-management/css/property-record-pagination-style.css?v=20261007-viewport-cards">
 <link rel="stylesheet" id="property-combined-heading-style" href="./property-management/css/property-combined-heading-style.css">
 <link rel="stylesheet" id="tenant-details-shared-layout" href="./property-management/css/tenant-details-shared-layout.css?v=20261210-portfolio-tenant-info-scroll">
+<link rel="stylesheet" href="./property-management/css/marketing-gallery.css?v=20261212-portfolio-covers">
 </head>
 <body>
 
@@ -280,7 +281,10 @@
                     </div>
                     <div class="tab-pane" id="propertyInfo">
                         <div class="pm-section-heading"><div><h2>Property Information</h2></div><button class="btn-secondary" id="editPropertyProfileBtn"><i class="fas fa-edit"></i> Edit Property</button></div>
-                        <div id="propertyProfileView"></div>
+                        <div class="property-info-grid">
+                            <section class="property-info-card" id="propertyMarketingGallery" aria-label="Website photos"></section>
+                            <div id="propertyProfileView" style="display:contents"></div>
+                        </div>
                         <section class="property-info-card" id="quickBooksPropertyCard" style="margin-top:16px"><div class="panel-heading"><h3><i class="fas fa-book"></i> QuickBooks Accounting</h3><button class="btn-secondary" id="quickBooksManageBtn">Manage Connection</button></div><div id="quickBooksPropertyStatus" class="empty-compact">Select a property to view QuickBooks status.</div></section>
                     </div>
                     <!-- Units Tab -->
@@ -1632,7 +1636,7 @@
 
 <link rel="stylesheet" href="./property-management/css/maintenance-descriptions.css">
 
-<link rel="stylesheet" href="./property-management/css/component-polish.css?v=20261208-portfolio-mobile-summary">
+<link rel="stylesheet" href="./property-management/css/component-polish.css?v=20261212-website-views">
 <link rel="stylesheet" id="pm-native-dropdown-styles" href="./property-management/css/pm-native-dropdown-styles.css">
 <link rel="stylesheet" id="portfolio-sticky-tabs-style" href="./property-management/css/portfolio-sticky-tabs-style.css">
 <link rel="stylesheet" id="mobile-compact-workspace" href="./property-management/css/mobile-compact-workspace.css?v=20261208-portfolio-mobile-summary-4">
@@ -1648,14 +1652,15 @@
     <script src="./property-management/js/global-search.js"></script>
     <script src="./property-management/js/portfolio-records.js"></script>
     <script src="./property-management/js/portfolio-search.js?v=20261115-drawer-filter-scope"></script>
-    <script src="./property-management/js/property-profile.js"></script>
+    <script src="./property-management/js/property-profile.js?v=20261212-photos-grid"></script>
+    <script src="./property-management/js/marketing-gallery.js?v=20261212-unit-card-photos"></script>
     <script src="./property-management/js/quickbooks.js?v=20261116-credit-allocation-alerts"></script>
     <script src="./property-management/js/expense-mappings.js"></script>
     <script src="./property-management/js/expenses.js"></script>
     <script src="./property-management/js/property-overview.js"></script>
-    <script src="./property-management/js/navigation-properties.js?v=20261007-payments-heading"></script>
+    <script src="./property-management/js/navigation-properties.js?v=20261212-property-photos"></script>
     <script src="./property-management/js/property-viewport-layout.js?v=20261007-viewport-fill"></script>
-    <script src="./property-management/js/shared-utilities.js?v=20261210-lease-history"></script>
+    <script src="./property-management/js/shared-utilities.js?v=20261212-unit-card-photos"></script>
     <script src="./property-management/js/units.js"></script>
     <script src="./property-management/js/tenants.js?v=20261210-tenant-note-live-delete"></script>
     <script src="./property-management/js/maintenance-requests.js?v=20261111-workflow-author"></script>
@@ -1668,15 +1673,15 @@
     <script src="./property-management/js/payments-search.js?v=20261116-match-review"></script>
     <script src="./property-management/js/payments-charges.js?v=20261210-payment-balance-sync"></script>
     <script src="./property-management/js/payment-receipts.js"></script>
-    <script src="./property-management/js/tenant-balances-reports.js?v=20261210-payment-day"></script>
+    <script src="./property-management/js/tenant-balances-reports.js?v=20261212-photo-notice"></script>
     <script src="./property-management/js/modals-loaders.js"></script>
     <script src="./property-management/js/portfolio-dashboard.js?v=20261210-payment-day"></script>
     <script src="./property-management/js/portfolio-workspace.js"></script>
     <script src="./property-management/js/portfolio-tasks-mobile.js"></script>
     <script src="./property-management/js/portfolio-details.js?v=20261115-drawer-filter-scope"></script>
     <script src="./property-management/js/application-ui.js"></script>
-    <script src="./property-management/js/property-management.js?v=20261210-tenant-note-live-update"></script>
-<script src="./property-management/js/portfolio-pagination.js?v=20261210-payment-balance-sync"></script>
+    <script src="./property-management/js/property-management.js?v=20261212-property-photos"></script>
+<script src="./property-management/js/portfolio-pagination.js?v=20261212-website-views"></script>
 
 <script src="./property-management/js/property-management-account.js"></script>
 <script src="./property-management/js/property-management-toolbar.js"></script>

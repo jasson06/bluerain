@@ -21,14 +21,12 @@ function renderPropertyProfile() {
             ['Compliance, systems & safety', propertyProfileFields.slice(39)]
     ];
     const address = state.currentProperty.address || {};
-    root.innerHTML = `<div class="property-info-grid">
-      <section class="property-info-card"><h3><i class="fas fa-map-marker-alt"></i> Identity & address</h3>
+    root.innerHTML = `<section class="property-info-card"><h3><i class="fas fa-map-marker-alt"></i> Identity & address</h3>
         <div class="property-field"><span>Name</span><span>${escapeHtml(state.currentProperty.name || 'Not provided')}</span></div>
         <div class="property-field"><span>Code</span><span>${escapeHtml(state.currentProperty.code || 'Not provided')}</span></div>
         <div class="property-field"><span>Address</span><span>${escapeHtml([address.addressLine1,address.addressLine2,address.city,address.state,address.zip].filter(Boolean).join(', ') || 'Not provided')}</span></div>
       </section>
-      ${groups.map(([title,fields])=>`<section class="property-info-card"><h3>${title}</h3>${fields.map(([key,label,type])=>`<div class="property-field"><span>${label}</span><span>${profileValue(p[key],type)}</span></div>`).join('')}</section>`).join('')}
-    </div>`;
+      ${groups.map(([title,fields])=>`<section class="property-info-card"><h3>${title}</h3>${fields.map(([key,label,type])=>`<div class="property-field"><span>${label}</span><span>${profileValue(p[key],type)}</span></div>`).join('')}</section>`).join('')}`;
     loadQuickBooksStatus();
 }
 

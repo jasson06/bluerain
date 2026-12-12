@@ -639,6 +639,7 @@ app.use((req, res, next) => {
 });
 app.use(logger);
 
+app.use('/uploads/marketing', express.static(path.join(uploadDir, 'marketing'), { maxAge: '1y', immutable: true }));
 app.use('/uploads', express.static(uploadDir));
 const maintenanceMedia = require('./server/maintenance-media')({ uploadDir });
 maintenanceMedia.register(app);
@@ -1935,6 +1936,8 @@ if (mongoose.connection.readyState === 1) {
 }
 const Property = mongoose.model('Property', propertySchema);
 const Unit = mongoose.model('Unit', unitSchema);
+require('./server/marketing-galleries')({ app, mongoose, Project, Unit, uploadDir, authenticateManagerProfile });
+require('./server/website-page-views')({ app, mongoose, authenticateManagerProfile });
 const Tenant = mongoose.model('Tenant', tenantSchema);
 const MaintenanceRequest = mongoose.model('MaintenanceRequest', maintenanceRequestSchema);
 const Document = mongoose.model('Document', documentSchema);
