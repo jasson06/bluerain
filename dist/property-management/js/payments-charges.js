@@ -339,6 +339,7 @@ async function handleAddPayment(event) {
         synchronizePostedPayment(saved, selectedPropertyId);
         updatePortfolioTenantAfterPayment(saved.payment, refreshRentRow);
         invalidateCache('payments');
+        if (typeof invalidatePortfolioGraphicsCache === 'function') invalidatePortfolioGraphicsCache();
         for (const key of Object.keys(state.portfolioPageCache || {})) {
             if (/^\/api\/portfolio\/(summary|properties|tenants|rent)\?/.test(key)) delete state.portfolioPageCache[key];
         }

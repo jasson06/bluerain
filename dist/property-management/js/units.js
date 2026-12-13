@@ -409,8 +409,10 @@ async function handleAddUnit(event) {
         return;
     }
     showLoader();
+    const propertyId = state.currentProperty._id;
+    let saved = false;
     try {
-        const response = await fetch(`${API_URL}/properties/${state.currentProperty._id}/units`, {
+        const response = await fetch(`${API_URL}/properties/${propertyId}/units`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -423,13 +425,47 @@ async function handleAddUnit(event) {
             throw new Error(error.message || 'Failed to add unit');
         }
 
-        await loadUnits(state.currentProperty._id);
-        closeModal('addUnitModal');
+        saved = true;
+        invalidateCache('units');
+        if (typeof invalidatePortfolioGraphicsCache === 'function') invalidatePortfolioGraphicsCache();
+        for (const key of Object.keys(state.portfolioPageCache || {})) {
+            if (/^\/api\/portfolio\/(summary|properties|units)\?/.test(key)) delete state.portfolioPageCache[key];
+        }
+        state.portfolioOverviewLoaded = false;
+        if (String(state.currentProperty?._id) === String(propertyId)) state.propertyOverviewData = null;
+        const result = await response.json();
+        const unit = result.unit;
+        if (!unit?._id) throw new Error('The saved unit was missing from the response.');
+        if (Array.isArray(state.allUnits) && state.allUnits.length) {
+            const index = state.allUnits.findIndex(item => String(item._id) === String(unit._id));
+            const portfolioUnit = {...unit, projectId: unit.projectId || propertyId};
+            if (index < 0) state.allUnits.push(portfolioUnit);
+            else state.allUnits[index] = portfolioUnit;
+        }
+        if (String(state.currentProperty?._id) === String(propertyId)) {
+            const refreshed = await loadUnits(propertyId, true, unit._id);
+            if (String(state.currentProperty?._id) === String(propertyId) &&
+                (!refreshed || !state.units.some(item => String(item._id) === String(unit._id)))) {
+                throw new Error('The saved unit could not be displayed.');
+            }
+        }
+        if (String(state.currentProperty?._id) === String(propertyId)) {
+            closeModal('addUnitModal');
+            event.target.reset();
+        }
         showNotification('Unit added successfully', 'success');
-        event.target.reset();
     } catch (error) {
         console.error('Error adding unit:', error);
-        showNotification(error.message || 'Error adding unit', 'error');
+        if (saved) {
+            invalidateCache('units');
+            if (String(state.currentProperty?._id) === String(propertyId)) {
+                closeModal('addUnitModal');
+                event.target.reset();
+            }
+            showNotification('Unit added, but the units list could not refresh. Reopen Units to retry.', 'error');
+        } else {
+            showNotification(error.message || 'Error adding unit', 'error');
+        }
     } finally {
         hideLoader();
     }
@@ -439,6 +475,8 @@ function resetUnitForm() {
     const form = document.getElementById('addUnitForm');
     if (form) {
         form.reset();
+        form.onsubmit = null;
+        form.addEventListener('submit', handleAddUnit);
         // Uncheck all amenities checkboxes
         document.querySelectorAll('#unitAmenitiesChecklist input[type="checkbox"]').forEach(cb => cb.checked = false);
         // Clear rent explicitly

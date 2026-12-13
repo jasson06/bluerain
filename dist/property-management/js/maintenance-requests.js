@@ -979,21 +979,38 @@ function reauthenticateMaintenanceManager() {
             <p>Your manager session needs to be renewed. Your update will stay here while you sign in.</p>
             <label class="rm-selector">Email<input name="email" type="email" autocomplete="username" required></label>
             <label class="rm-selector">Password<input name="password" type="password" autocomplete="current-password" required></label>
+            <label class="rm-save-login"><span><i class="fas fa-key" aria-hidden="true"></i> Save login in this browser</span><input type="checkbox" name="saveLogin" role="switch" aria-describedby="maintenanceSaveLoginHint"><span class="rm-save-login-switch" aria-hidden="true"></span></label>
+            <p class="rm-save-login-hint" id="maintenanceSaveLoginHint"></p>
             <div class="rm-error" role="alert"></div>
             <div class="rm-actions"><button type="button" class="btn-secondary" data-cancel>Cancel</button><button type="submit" class="btn-primary">Sign in and retry</button></div>
         </form>`;
         const form = dialog.querySelector('form');
         const email = form.querySelector('[name="email"]');
         const password = form.querySelector('[name="password"]');
+        const saveLogin = form.querySelector('[name="saveLogin"]');
+        const saveHint = form.querySelector('#maintenanceSaveLoginHint');
         const errorBox = form.querySelector('.rm-error');
         const submit = form.querySelector('[type="submit"]');
         const cancel = form.querySelector('[data-cancel]');
         email.value = localStorage.getItem('managerEmail') || '';
+        const credentials = window.isSecureContext && typeof window.PasswordCredential === 'function' && navigator.credentials
+            && typeof navigator.credentials.get === 'function' && typeof navigator.credentials.store === 'function'
+            ? navigator.credentials : null;
+        saveLogin.disabled = !credentials;
+        saveLogin.checked = !!credentials && localStorage.getItem('managerSaveLogin') === 'true';
+        saveHint.textContent = credentials
+            ? 'Your browser controls saved passwords. Turning this off does not delete an existing saved login.'
+            : 'This browser cannot use the save switch. Use your browser’s password manager instead.';
+        saveLogin.onchange = () => {
+            if (!saveLogin.checked) localStorage.removeItem('managerSaveLogin');
+        };
         let signingIn = false;
         let authenticated = false;
+        let closed = false;
         cancel.onclick = () => dialog.close();
         dialog.addEventListener('cancel', event => { if (signingIn) event.preventDefault(); });
         dialog.addEventListener('close', () => {
+            closed = true;
             password.value = '';
             dialog.remove();
             if (!authenticated) reject(new Error('Sign-in cancelled. Your update has not been changed.'));
@@ -1004,12 +1021,15 @@ function reauthenticateMaintenanceManager() {
             signingIn = true;
             submit.disabled = true;
             cancel.disabled = true;
+            saveLogin.disabled = true;
             errorBox.textContent = '';
+            const signInEmail = email.value.trim();
+            const signInPassword = password.value;
             try {
                 const response = await fetch(`${API_URL}/manager/signin`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email: email.value.trim(), password: password.value })
+                    body: JSON.stringify({ email: signInEmail, password: signInPassword })
                 });
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.message || 'Could not sign in. Please try again.');
@@ -1019,6 +1039,16 @@ function reauthenticateMaintenanceManager() {
                 localStorage.setItem('token', data.token);
                 localStorage.setItem('managerId', data.managerId);
                 if (typeof data.managerName === 'string') localStorage.setItem('managerName', data.managerName);
+                if (saveLogin.checked && credentials) {
+                    try {
+                        await credentials.store(new window.PasswordCredential({id: signInEmail, password: signInPassword}));
+                        localStorage.setItem('managerSaveLogin', 'true');
+                    } catch (error) {
+                        localStorage.removeItem('managerSaveLogin');
+                        console.warn('Unable to save manager login in browser:', error);
+                        showNotification('Signed in, but the browser could not save your login.', 'error');
+                    }
+                }
                 authenticated = true;
                 dialog.close();
                 resolve(data.token);
@@ -1029,10 +1059,28 @@ function reauthenticateMaintenanceManager() {
                 signingIn = false;
                 submit.disabled = false;
                 cancel.disabled = false;
+                saveLogin.disabled = !credentials;
             }
         };
         document.body.append(dialog);
         dialog.showModal();
+        if (saveLogin.checked) {
+            const initialEmail = email.value;
+            (async () => {
+                try {
+                    const saved = await credentials.get({password: true, mediation: 'silent'});
+                    if (!closed && !signingIn && saveLogin.checked && !password.value && email.value === initialEmail
+                        && saved && typeof saved.id === 'string' && typeof saved.password === 'string'
+                        && (!initialEmail || initialEmail.toLowerCase() === saved.id.toLowerCase())) {
+                        email.value = saved.id;
+                        password.value = saved.password;
+                    }
+                } catch (error) {
+                    console.warn('Unable to retrieve saved manager login:', error);
+                    if (!closed && saveLogin.checked && !signingIn) saveHint.textContent = 'Could not retrieve the saved login. Enter it manually or use your browser’s password manager.';
+                }
+            })();
+        }
     }).finally(() => { maintenanceManagerSignIn = null; });
     return maintenanceManagerSignIn;
 }

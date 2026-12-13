@@ -60,7 +60,7 @@ test('portfolio flow registers every backward-compatible route without eager mod
   const flow = createFlow(context);
   flow.register_portfolio_routes();
   expect(routes.map(route => route[0])).toEqual([
-    '/api/portfolio/summary', '/api/portfolio/properties', '/api/portfolio/tenants',
+    '/api/portfolio/summary', '/api/portfolio/properties', '/api/portfolio/graphics', '/api/portfolio/tenants',
     '/api/portfolio/units', '/api/portfolio/maintenance', '/api/portfolio/applications', '/api/portfolio/rent',
     '/api/portfolio/upcoming', '/api/portfolio/search'
   ]);
@@ -84,6 +84,25 @@ test('property records include table metrics and attention score with pagination
     _id:'property-1', units:2, occupied:1, vacant:1, rentRoll:1000,
     expectedRent:1000, rentCollected:1000, rentOutstanding:0, attentionScore:10
   });
+});
+
+test('graphics loads all properties and computes their metrics in one request', async () => {
+  const context = contextWithData();
+  context.Project = model(Array.from({length: 75}, (_, i) => ({
+    _id: `property-${i}`, name: `Property ${i}`, type: 'Multifamily', status: 'Active'
+  })));
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/graphics')[1];
+  const res = response();
+  await handler({query:{from:'2026-05-01', to:'2026-06-01', limit:'5'}}, res);
+  expect(res.code).toBe(200);
+  expect(res.payload.records).toHaveLength(75);
+  expect(res.payload.records.find(record => record.propertyId === 'property-1')).toMatchObject({
+    units: 2, expectedRent: 1000, rentCollected: 1000
+  });
+  expect(context.Project.countDocuments).not.toHaveBeenCalled();
+  expect(context.Unit.find).toHaveBeenCalledTimes(1);
+  expect(context.Payment.find).toHaveBeenCalledTimes(1);
 });
 
 test('portfolio summary preserves overview-style financial totals', async () => {

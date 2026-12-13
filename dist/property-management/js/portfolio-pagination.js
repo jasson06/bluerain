@@ -606,18 +606,49 @@
 
     }
 
-    async function loadAllPortfolioPropertyRows() {
-        const records = [];
-        const query = portfolioQuery('properties');
-        for (let page = 1; page <= 100; page++) {
-            const params = new URLSearchParams({ ...portfolioRangeParams(), ...query, page, limit: 50 });
-            const response = await fetch(`/api/portfolio/properties?${params}`);
-            if (!response.ok) throw new Error('Unable to load portfolio graphics data');
-            const data = await response.json();
-            records.push(...(data.records || []).map(normalizePropertyRow));
-            if (!data.pagination?.hasNextPage) break;
+    let graphicsRequest;
+    let graphicsCacheVersion = 0;
+    window.invalidatePortfolioGraphicsCache = function invalidatePortfolioGraphicsCache() {
+        graphicsCacheVersion++;
+        for (const key of Object.keys(state.portfolioPageCache || {})) {
+            if (key.startsWith('/api/portfolio/graphics?')) delete state.portfolioPageCache[key];
         }
-        return records;
+    };
+    async function loadAllPortfolioPropertyRows() {
+        const params = new URLSearchParams(portfolioRangeParams());
+        const property = document.getElementById('portfolioExecutiveProperty')?.value;
+        const status = document.getElementById('portfolioExecutiveStatus')?.value;
+        if (property && property !== 'all') params.set('propertyId', property);
+        if (status && status !== 'all') params.set('status', status);
+        const key = `/api/portfolio/graphics?${params}`;
+        const cache = state.portfolioPageCache;
+        const version = graphicsCacheVersion;
+        const cached = cache[key];
+        if (cached && Date.now() - cached.savedAt < cacheTtl) return cached.data;
+        if (!graphicsRequest || graphicsRequest.key !== key || graphicsRequest.cache !== cache || graphicsRequest.version !== version) {
+            const promise = fetch(key).then(async response => {
+                if (!response.ok) throw new Error('Unable to load portfolio graphics data');
+                const data = await response.json();
+                if (!Array.isArray(data.records)) throw new Error('Invalid portfolio graphics data');
+                const rows = data.records.map(record => ({
+                    ...normalizePropertyRow(record),
+                    expected: Number(record.expectedRent ?? record.rentRoll ?? 0)
+                }));
+                if (state.portfolioPageCache === cache && graphicsCacheVersion === version) cache[key] = {data: rows, savedAt: Date.now()};
+                return rows;
+            });
+            graphicsRequest = {key, cache, version, promise};
+            promise.then(() => {
+                if (graphicsRequest?.promise === promise) graphicsRequest = null;
+            }, () => {
+                if (graphicsRequest?.promise === promise) graphicsRequest = null;
+            });
+        }
+        const rows = await graphicsRequest.promise;
+        if (state.portfolioWorkspaceMode === 'graphics' && (version !== graphicsCacheVersion || cache !== state.portfolioPageCache)) {
+            return loadAllPortfolioPropertyRows();
+        }
+        return rows;
     }
 
     function summaryCards(summary) {
@@ -727,6 +758,7 @@
     renderPortfolioOverview = async function renderServerPortfolioOverview() {
         setupPortfolioExecutiveControls();
         setPortfolioInitialLoadingState();
+        const graphics = state.portfolioWorkspaceMode === 'graphics' ? renderUnifiedPortfolioWorkspace(true) : null;
         try {
             const [summary, properties] = await Promise.all([loadPortfolioSummary(), loadPortfolioPage('properties')]);
             state.portfolioSummary = summary.summary || summary;
@@ -734,6 +766,8 @@
             state.portfolioOverviewLoaded = true;
             if ((state.portfolioWorkspaceMode || 'properties') === 'properties') {
                 renderPropertyRows(properties);
+            } else if (state.portfolioWorkspaceMode === 'graphics' && graphics) {
+                await graphics;
             } else {
                 await renderUnifiedPortfolioWorkspace(true);
             }
@@ -747,26 +781,51 @@
     };
 
     renderPortfolioExecutiveDashboard = async function renderPaginatedExecutiveDashboard() {
-        await renderServerWorkspace(true);
+        await renderUnifiedPortfolioWorkspace(true);
     };
 
     renderUnifiedPortfolioWorkspace = async function renderPaginatedPortfolioWorkspace(resetFilter = true) {
         const mode = state.portfolioWorkspaceMode || 'properties';
         if (mode === 'graphics') {
+            const request = ++workspaceRequest;
+            const root = document.getElementById('portfolioComparisonTable');
+            const kpis = document.getElementById('portfolioExecutiveKpis');
+            if (kpis) kpis.style.display = 'none';
+            document.querySelectorAll('[data-portfolio-view]').forEach(button => button.classList.toggle('active', button.dataset.portfolioView === mode));
+            const title = document.getElementById('portfolioWorkspaceTitle');
+            const summary = document.getElementById('portfolioWorkspaceSummary');
+            const back = document.getElementById('portfolioWorkspaceBack');
+            const toggle = document.getElementById('portfolioWorkspaceTypeToggle');
+            const pager = document.getElementById('portfolioComparisonPagination');
+            if (title) title.innerHTML = '<i class="fas fa-chart-line"></i> Portfolio graphics';
+            if (summary) summary.textContent = 'Explore performance, compare properties, and follow up on what needs attention.';
+            if (back) back.hidden = true;
+            if (toggle) toggle.hidden = true;
+            if (pager) pager.innerHTML = '';
+            ['portfolioRecordPayment', 'portfolioComparisonSearch', 'portfolioWorkspaceFilter', 'portfolioComparisonSort'].forEach(id => {
+                const element = document.getElementById(id);
+                if (element) element.style.display = 'none';
+            });
+            if (root) root.innerHTML = '<div class="portfolio-table-loader" role="status"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i><span>Loading portfolio graphics…</span></div>';
+            syncPortfolioWorkspaceUrl();
             try {
                 const rows = await loadAllPortfolioPropertyRows();
+                if (request !== workspaceRequest || state.portfolioWorkspaceMode !== mode) return;
                 state.portfolioComparisonMasterRows = rows;
                 state.portfolioComparisonRows = rows;
                 legacyRenderWorkspace(resetFilter);
                 syncPortfolioWorkspaceUrl();
             } catch (error) {
+                if (request !== workspaceRequest || state.portfolioWorkspaceMode !== mode) return;
                 console.error('Portfolio graphics error:', error);
-                const root = document.getElementById('portfolioComparisonTable');
                 if (root) root.innerHTML = `<div class="empty-compact">${escapeHtml(error.message)} <button class="btn-secondary" onclick="renderUnifiedPortfolioWorkspace(false)">Retry</button></div>`;
             }
             return;
         }
+        const kpis = document.getElementById('portfolioExecutiveKpis');
+        if (kpis) kpis.style.display = '';
         if (!pagedModes.has(mode)) {
+            ++workspaceRequest;
             legacyRenderWorkspace(resetFilter);
             syncPortfolioWorkspaceUrl();
             syncPortfolioComparisonAction?.(mode);

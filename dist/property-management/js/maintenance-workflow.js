@@ -1405,6 +1405,7 @@ function syncPortfolioMaintenanceComparisonRows() {
 }
 
 function syncPortfolioMaintenanceExecutiveCards() {
+    if (typeof invalidatePortfolioGraphicsCache === 'function') invalidatePortfolioGraphicsCache();
     syncPortfolioMaintenanceComparisonRows();
     const maintenanceCard = document.querySelector('[data-portfolio-drill="maintenance"]');
     const rows = state.portfolioComparisonMasterRows || state.portfolioComparisonRows || [];

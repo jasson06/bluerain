@@ -315,11 +315,11 @@ module.exports = function createFlow(serverContext) {
     return filter;
   }
 
-  async function listProperties(req, res) {
+  async function listProperties(req, res, graphics = false) {
     try {
       const range = rangeFrom(req.query);
       const filter = propertyFilter(req.query);
-      const total = await serverContext.Project.countDocuments(filter);
+      const total = graphics ? 0 : await serverContext.Project.countDocuments(filter);
       const paging = parsePagination(req.query);
       const sortInput = { ...req.query };
       if (!sortInput.sort && !sortInput.sortBy) {
@@ -333,7 +333,7 @@ module.exports = function createFlow(serverContext) {
       }, 'attention');
       const computedSort = Object.keys(sort).some(key => !['name', 'status', 'createdAt', 'updatedAt', '_id'].includes(key));
       const projects = await lean(serverContext.Project.find(filter).sort(computedSort ? { _id: 1 } : sort)
-        .skip(computedSort ? 0 : paging.skip).limit(computedSort ? 0 : paging.limit));
+        .skip(graphics || computedSort ? 0 : paging.skip).limit(graphics || computedSort ? 0 : paging.limit));
       const selectedData = await loadPortfolioData(range);
       const selectedIds = new Set(projects.map(item => idOf(item)));
       const data = { ...selectedData, projects: selectedData.projects.filter(item => selectedIds.has(idOf(item))) };
@@ -350,6 +350,7 @@ module.exports = function createFlow(serverContext) {
       const healthFilter = ['healthy','watch','attention'].includes(String(req.query.filter || '').toLowerCase())
         ? String(req.query.filter).toLowerCase() : '';
       const filteredMetrics = healthFilter ? metrics.filter(metric => metric.health === healthFilter) : metrics;
+      if (graphics) return res.json({ records: filteredMetrics.map(metric => ({ ...metric.property, ...metric, property: metric.property })) });
       const actualTotal = healthFilter ? filteredMetrics.length : total;
       const records = computedSort || healthFilter ? filteredMetrics.slice(paging.skip, paging.skip + paging.limit) : filteredMetrics;
       return res.json(paginatedResponse(records.map(metric => ({ ...metric.property, ...metric, property: metric.property })), actualTotal, paging));
@@ -772,7 +773,8 @@ module.exports = function createFlow(serverContext) {
 
   function register() {
     serverContext.app.get('/api/portfolio/summary', summary);
-    serverContext.app.get('/api/portfolio/properties', listProperties);
+    serverContext.app.get('/api/portfolio/properties', (req, res) => listProperties(req, res));
+    serverContext.app.get('/api/portfolio/graphics', (req, res) => listProperties(req, res, true));
     serverContext.app.get('/api/portfolio/tenants', tenants);
     serverContext.app.get('/api/portfolio/units', units);
     serverContext.app.get('/api/portfolio/maintenance', maintenance);

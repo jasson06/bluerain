@@ -8,33 +8,39 @@ function overviewRangeQuery(range) {
 }
 
 // Update the loadUnits function
-async function loadUnits(propertyId, force = false) {
-    
+let unitLoadRequest = 0;
+async function loadUnits(propertyId, force = false, focusUnitId = null) {
+    const request = ++unitLoadRequest;
     try {
         if (!force && shouldUseCache('units', propertyId)) {
             renderUnits();
             populateUnitSelect();
             populateMaintenanceUnitSelect();
             updateTabCounts();
-            return;
+            return true;
         }
         const response = await fetch(`${API_URL}/properties/${propertyId}/units`);
         if (!response.ok) throw new Error('Failed to fetch units');
         
         const data = await response.json();
+        if (request !== unitLoadRequest) return false;
+        if (focusUnitId && String(state.currentProperty?._id) !== String(propertyId)) return false;
         // Update this line to correctly access units from the response
         state.units = data.property.units || [];
         console.log('Loaded units:', state.units); // Debug log
 
-        renderUnits();
+        renderUnits(focusUnitId);
         populateUnitSelect();
          populateMaintenanceUnitSelect();
          updateTabCounts(); 
         touchCache('units', propertyId);
+        return true;
 
     } catch (error) {
+        if (request !== unitLoadRequest) return false;
         console.error('Error loading units:', error);
-        showNotification('Error loading units', 'error');
+        if (!focusUnitId) showNotification('Error loading units', 'error');
+        return false;
 
     }
 }
@@ -72,9 +78,9 @@ function propertyRecordPage(rootId, records, render, focusId) {
     return records.slice(first, first + paging.size);
 }
 
-function renderUnits() {
+function renderUnits(focusUnitId = null) {
     const unitsGrid = document.getElementById('unitsGrid');
-    const visibleUnits = propertyRecordPage('unitsGrid', state.units || [], renderUnits);
+    const visibleUnits = propertyRecordPage('unitsGrid', state.units || [], renderUnits, focusUnitId);
     if (!state.units || state.units.length === 0) {
         unitsGrid.innerHTML = `
             <div class="empty-state">

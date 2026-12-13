@@ -32,9 +32,9 @@ function setup() {
     };
     const storage = new Map([['token', 'manager-token'], ['managerName', 'Management']]);
     const context = vm.createContext({
-        state, globalMaintenanceOverviewState: { requests: [...state.maintenanceRequests] },
-        API_URL: '/api', console: { error: jest.fn() },
-        localStorage: { getItem: key => storage.get(key), setItem: jest.fn((key, value) => storage.set(key, value)) },
+        state, window: {}, globalMaintenanceOverviewState: { requests: [...state.maintenanceRequests] },
+        API_URL: '/api', console: { error: jest.fn(), warn: jest.fn() },
+        localStorage: { getItem: key => storage.get(key), setItem: jest.fn((key, value) => storage.set(key, value)), removeItem: jest.fn(key => storage.delete(key)) },
         document: {
             getElementById: jest.fn(() => null),
             querySelectorAll: selector => selector === '[data-maintenance-updates]' ? threads : selector === '[data-maint-id]' ? nodes : [],
@@ -274,8 +274,8 @@ test('deleting an update refreshes only its request and missing credentials fail
 function signInDialog(context) {
     const listeners = {};
     const email = { value: '' }, password = { value: '' }, error = { textContent: '' };
-    const submit = {}, cancel = {};
-    const fields = { '[name="email"]': email, '[name="password"]': password, '.rm-error': error, '[type="submit"]': submit, '[data-cancel]': cancel };
+    const submit = {}, cancel = {}, saveLogin = {}, hint = {};
+    const fields = { '[name="email"]': email, '[name="password"]': password, '[name="saveLogin"]': saveLogin, '#maintenanceSaveLoginHint': hint, '.rm-error': error, '[type="submit"]': submit, '[data-cancel]': cancel };
     const form = { reportValidity: () => true, querySelector: selector => fields[selector] };
     const dialog = {
         innerHTML: '', setAttribute: jest.fn(), remove: jest.fn(), showModal: jest.fn(),
@@ -284,7 +284,7 @@ function signInDialog(context) {
     };
     context.document.createElement.mockReturnValue(dialog);
     context.document.body = { append: jest.fn() };
-    return { form, dialog, email, password, error, cancel, submit };
+    return { form, dialog, email, password, error, cancel, submit, saveLogin, hint };
 }
 
 test.each(['PATCH', 'DELETE'])('an expired session signs in in place and retries %s with the new token', async method => {
@@ -362,6 +362,114 @@ test('failed sign-in stays in the dialog and never retries the protected operati
     expect(context.localStorage.setItem).not.toHaveBeenCalled();
     const cancelled = expect(pending).rejects.toThrow('Sign-in cancelled');
     modal.cancel.onclick();
+    await cancelled;
+});
+
+function enableSavedLogins(context) {
+    const credentials = {get: jest.fn(async () => null), store: jest.fn(async () => {})};
+    context.window = {
+        isSecureContext: true,
+        PasswordCredential: function(data) { Object.assign(this, data); }
+    };
+    context.navigator = {credentials};
+    return credentials;
+}
+
+test('saving a login is opt-in and uses the browser only after successful authentication', async () => {
+    const {context} = setup();
+    const credentials = enableSavedLogins(context);
+    const modal = signInDialog(context);
+    const pending = context.reauthenticateMaintenanceManager();
+    expect(modal.saveLogin.checked).toBe(false);
+    modal.saveLogin.checked = true;
+    modal.email.value = 'manager@example.test';
+    modal.password.value = 'test-password';
+    context.fetch.mockResolvedValueOnce({ok: false, json: async () => ({message: 'Invalid login'})});
+    await modal.form.onsubmit({preventDefault() {}});
+    expect(credentials.store).not.toHaveBeenCalled();
+    modal.password.value = 'test-password';
+    let finishSignIn;
+    context.fetch.mockReturnValueOnce(new Promise(resolve => {finishSignIn = resolve;}));
+    const signingIn = modal.form.onsubmit({preventDefault() {}});
+    modal.email.value = 'changed@example.test';
+    modal.password.value = 'changed-password';
+    finishSignIn({ok: true, json: async () => ({token: 'new-token', managerId: 'manager'})});
+    await signingIn;
+    await expect(pending).resolves.toBe('new-token');
+    expect(credentials.store).toHaveBeenCalledWith(expect.objectContaining({id: 'manager@example.test', password: 'test-password'}));
+    expect(context.localStorage.getItem('managerSaveLogin')).toBe('true');
+    expect(context.localStorage.setItem.mock.calls.some(([, value]) => value === 'test-password')).toBe(false);
+});
+
+test('signing in with the switch off does not request browser credential storage', async () => {
+    const {context} = setup();
+    const credentials = enableSavedLogins(context);
+    const modal = signInDialog(context);
+    const pending = context.reauthenticateMaintenanceManager();
+    modal.email.value = 'manager@example.test';
+    modal.password.value = 'test-password';
+    context.fetch.mockResolvedValue({ok: true, json: async () => ({token: 'new-token', managerId: 'manager'})});
+    await modal.form.onsubmit({preventDefault() {}});
+    await pending;
+    expect(credentials.store).not.toHaveBeenCalled();
+    expect(credentials.get).not.toHaveBeenCalled();
+    expect(context.localStorage.getItem('managerSaveLogin')).toBeUndefined();
+});
+
+test('saved login fills a later dialog without overwriting user input or enabling automatic sign-in', async () => {
+    const {context} = setup();
+    const credentials = enableSavedLogins(context);
+    let finish;
+    credentials.get.mockReturnValue(new Promise(resolve => {finish = resolve;}));
+    context.localStorage.setItem('managerSaveLogin', 'true');
+    const modal = signInDialog(context);
+    const pending = context.reauthenticateMaintenanceManager();
+    expect(credentials.get).toHaveBeenCalledWith({password: true, mediation: 'silent'});
+    finish({id: 'manager@example.test', password: 'saved-password'});
+    await new Promise(setImmediate);
+    expect(modal.email.value).toBe('manager@example.test');
+    expect(modal.password.value).toBe('saved-password');
+    expect(context.fetch).not.toHaveBeenCalled();
+    modal.saveLogin.checked = false;
+    modal.saveLogin.onchange();
+    expect(context.localStorage.getItem('managerSaveLogin')).toBeUndefined();
+    const cancelled = expect(pending).rejects.toThrow('Sign-in cancelled');
+    modal.cancel.onclick();
+    await cancelled;
+
+    const next = signInDialog(context);
+    context.localStorage.setItem('managerSaveLogin', 'true');
+    const nextPending = context.reauthenticateMaintenanceManager();
+    next.email.value = 'another@example.test';
+    await new Promise(setImmediate);
+    expect(next.email.value).toBe('another@example.test');
+    expect(next.password.value).toBe('');
+    const nextCancelled = expect(nextPending).rejects.toThrow('Sign-in cancelled');
+    next.cancel.onclick();
+    await nextCancelled;
+});
+
+test('save failure does not block sign-in and unsupported browsers explain the fallback', async () => {
+    const {context} = setup();
+    const credentials = enableSavedLogins(context);
+    credentials.store.mockRejectedValue(new Error('Unavailable'));
+    const modal = signInDialog(context);
+    const pending = context.reauthenticateMaintenanceManager();
+    modal.saveLogin.checked = true;
+    modal.email.value = 'manager@example.test';
+    modal.password.value = 'test-password';
+    context.fetch.mockResolvedValue({ok: true, json: async () => ({token: 'new-token', managerId: 'manager'})});
+    await modal.form.onsubmit({preventDefault() {}});
+    await expect(pending).resolves.toBe('new-token');
+    expect(context.showNotification).toHaveBeenCalledWith('Signed in, but the browser could not save your login.', 'error');
+    expect(context.localStorage.getItem('managerSaveLogin')).toBeUndefined();
+    context.window = {};
+    const unsupported = signInDialog(context);
+    const next = context.reauthenticateMaintenanceManager();
+    expect(unsupported.saveLogin.disabled).toBe(true);
+    expect(unsupported.hint.textContent).toContain('password manager');
+    const cancelled = expect(next).rejects.toThrow('Sign-in cancelled');
+    unsupported.cancel.onclick();
     await cancelled;
 });
 
