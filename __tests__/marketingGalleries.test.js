@@ -406,16 +406,25 @@ function galleryUi(initialGalleries, suggested = true, settings = {}) {
       get innerHTML() { return html; },
       set textContent(value) { text = value; this.children = []; },
       get textContent() { return text; },
-      appendChild(child) { this.children.push(child); return child; },
+      appendChild(child) {
+        if (child.parentNode) child.parentNode.children = child.parentNode.children.filter(item => item !== child);
+        child.parentNode = this;
+        this.children.push(child);
+        return child;
+      },
       append(...children) { children.forEach(child => this.appendChild(child)); },
       setAttribute(name, value) { this.attributes[name] = value; },
       addEventListener(type, handler) { (listeners[type] ||= []).push(handler); },
       async dispatch(type, event = {}) { for (const handler of listeners[type] || []) await handler({ preventDefault() {}, ...event }); },
       focus: jest.fn(),
       click: jest.fn(),
+      setPointerCapture: jest.fn(),
       showModal() { this.open = true; },
       close() { this.open = false; return this.dispatch('close'); },
-      remove() { this.isConnected = false; },
+      remove() {
+        if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(item => item !== this);
+        this.isConnected = false;
+      },
       querySelectorAll(selector) {
         const tags = selector.split(',').map(item => item.trim());
         return descendants(this).filter(child => tags.some(tag => tag.startsWith('.')
@@ -736,6 +745,107 @@ test('unit uploads remain manageable and cover changes keep the management panel
   expect(JSON.parse(request.options.body)).toEqual({ photoIds: [secondId, photoId], revision: 1 });
   expect(ui.descendants().find(item => item.className === 'marketing-gallery-manage').open).toBe(true);
   expect(ui.descendants().find(item => item.className === 'marketing-gallery-tile').children[0].src).toBe('/uploads/second-thumb.webp');
+});
+
+test('dragging a unit photo saves its new position and updates the cover', async () => {
+  const photos = ['a', 'b', 'c'].map(id => ({ _id: id, url: `/uploads/${id}.webp` }));
+  const ui = galleryUi([
+    { listingId: '110-webb', unitId: null, photos: [], revision: 0 },
+    { listingId: '110-webb', unitId, photos, revision: 4 }
+  ]);
+  await ui.context.loadMarketingGallery(ui.root, projectId, unitId);
+  const cards = ui.descendants().filter(item => item.className === 'marketing-gallery-card');
+  const handles = ui.descendants().filter(item => item.className === 'marketing-gallery-photo-handle');
+  const grid = ui.descendants().find(item => item.className === 'marketing-gallery-manage-grid');
+  ui.context.document.elementFromPoint = () => ({ closest: () => cards[0] });
+  await handles[2].dispatch('pointerdown', { button: 0, pointerId: 7, clientX: 0, clientY: 0 });
+  await grid.dispatch('pointermove', { pointerId: 7, clientX: 10, clientY: 10 });
+  expect(grid.children).toEqual([cards[2], cards[0], cards[1]]);
+  expect(cards[2].children.find(item => item.tag === 'strong').textContent).toBe('Cover photo');
+  expect(ui.bodyDescendants().some(item => item.className === 'marketing-gallery-drag-preview')).toBe(true);
+  expect(ui.requests.some(item => item.options.method === 'PUT')).toBe(false);
+  await grid.dispatch('pointerup', { pointerId: 7 });
+  expect(ui.bodyDescendants().some(item => item.className === 'marketing-gallery-drag-preview')).toBe(false);
+  const request = ui.requests.find(item => item.options.method === 'PUT');
+  expect(request.url).toContain(`?unitId=${unitId}`);
+  expect(JSON.parse(request.options.body)).toEqual({ photoIds: ['c', 'a', 'b'], revision: 4 });
+  expect(ui.descendants().find(item => item.className === 'marketing-gallery-tile').children[0].src).toBe('/uploads/c.webp');
+  expect(ui.descendants().find(item => item.className === 'marketing-gallery-manage').open).toBe(true);
+  expect(ui.descendants().filter(item => item.className === 'marketing-gallery-photo-handle')[0].focus).toHaveBeenCalled();
+});
+
+test('keyboard reordering saves the order, while a cancelled drag does not', async () => {
+  const ui = galleryUi([{ listingId: '110-webb', unitId: null, revision: 3, photos: [
+    { _id: 'a', url: '/uploads/a.webp' }, { _id: 'b', url: '/uploads/b.webp' }
+  ] }]);
+  await ui.context.loadMarketingGallery(ui.root, projectId);
+  const handles = ui.descendants().filter(item => item.className === 'marketing-gallery-photo-handle');
+  const cards = ui.descendants().filter(item => item.className === 'marketing-gallery-card');
+  const grid = ui.descendants().find(item => item.className === 'marketing-gallery-manage-grid');
+  ui.context.document.elementFromPoint = () => ({ closest: () => cards[1] });
+  await handles[0].dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+  await grid.dispatch('pointermove', { pointerId: 1, clientX: 10, clientY: 10 });
+  expect(grid.children).toEqual([cards[1], cards[0]]);
+  await grid.dispatch('pointercancel', { pointerId: 1 });
+  await grid.dispatch('pointerup', { pointerId: 1 });
+  expect(grid.children).toEqual(cards);
+  expect(ui.bodyDescendants().some(item => item.className === 'marketing-gallery-drag-preview')).toBe(false);
+  expect(ui.requests.some(item => item.options.method === 'PUT')).toBe(false);
+  await handles[1].dispatch('keydown', { key: 'ArrowLeft' });
+  expect(JSON.parse(ui.requests.find(item => item.options.method === 'PUT').options.body))
+    .toEqual({ photoIds: ['b', 'a'], revision: 3 });
+  expect(ui.descendants().find(item => item.className === 'marketing-gallery-status').textContent)
+    .toBe('Photo moved to position 1 of 2.');
+});
+
+test('dragging later moves the photo after its target and dropping outside does nothing', async () => {
+  const ui = galleryUi([{ listingId: '110-webb', unitId: null, revision: 1, photos:
+    ['a', 'b', 'c'].map(id => ({ _id: id, url: `/uploads/${id}.webp` }))
+  }]);
+  await ui.context.loadMarketingGallery(ui.root, projectId);
+  const cards = ui.descendants().filter(item => item.className === 'marketing-gallery-card');
+  const handle = ui.descendants().find(item => item.className === 'marketing-gallery-photo-handle');
+  const grid = ui.descendants().find(item => item.className === 'marketing-gallery-manage-grid');
+  ui.context.document.elementFromPoint = () => ({ closest: () => cards[2] });
+  await handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+  await grid.dispatch('pointermove', { pointerId: 1, clientX: 10, clientY: 10 });
+  ui.context.document.elementFromPoint = () => null;
+  await grid.dispatch('pointermove', { pointerId: 1, clientX: 20, clientY: 20 });
+  await grid.dispatch('pointerup', { pointerId: 1 });
+  expect(grid.children).toEqual(cards);
+  expect(ui.requests.some(item => item.options.method === 'PUT')).toBe(false);
+  ui.context.document.elementFromPoint = () => ({ closest: () => cards[2] });
+  await handle.dispatch('pointerdown', { button: 0, pointerId: 2, clientX: 0, clientY: 0 });
+  await grid.dispatch('pointermove', { pointerId: 2, clientX: 10, clientY: 10 });
+  await grid.dispatch('pointerup', { pointerId: 2 });
+  expect(JSON.parse(ui.requests.find(item => item.options.method === 'PUT').options.body))
+    .toEqual({ photoIds: ['b', 'c', 'a'], revision: 1 });
+});
+
+test('a failed reorder keeps the existing order and offers a reload', async () => {
+  const ui = galleryUi([{ listingId: '110-webb', unitId: null, revision: 3, photos: [
+    { _id: 'a', url: '/uploads/a.webp' }, { _id: 'b', url: '/uploads/b.webp' }
+  ] }]);
+  const request = ui.context.managerSessionRequest.getMockImplementation();
+  ui.context.managerSessionRequest.mockImplementation((url, options) => options.method === 'PUT'
+    ? Promise.resolve({ ok: false, json: async () => ({ message: 'Gallery changed' }) })
+    : request(url, options));
+  await ui.context.loadMarketingGallery(ui.root, projectId);
+  const cards = ui.descendants().filter(item => item.className === 'marketing-gallery-card');
+  const grid = ui.descendants().find(item => item.className === 'marketing-gallery-manage-grid');
+  const handle = ui.descendants().filter(item => item.className === 'marketing-gallery-photo-handle')[1];
+  ui.context.document.elementFromPoint = () => ({ closest: () => cards[0] });
+  await handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+  await grid.dispatch('pointermove', { pointerId: 1, clientX: 10, clientY: 10 });
+  expect(grid.children).toEqual([cards[1], cards[0]]);
+  await grid.dispatch('pointerup', { pointerId: 1 });
+  const status = ui.descendants().find(item => item.className === 'marketing-gallery-status');
+  expect(status.textContent).toContain('Gallery changed');
+  expect(status.children.some(item => item.textContent === 'Reload photos')).toBe(true);
+  expect(ui.descendants().find(item => item.className === 'marketing-gallery-tile').children[0].src).toBe('/uploads/a.webp');
+  expect(grid.children).toEqual(cards);
+  expect(cards[0].children.find(item => item.tag === 'strong').textContent).toBe('Cover photo');
+  expect(handle.focus).toHaveBeenCalledTimes(2);
 });
 
 test('single photo viewer disables previous and next navigation', async () => {

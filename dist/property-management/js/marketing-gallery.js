@@ -290,38 +290,148 @@ async function loadMarketingGallery(root, projectId, unitId = '', preferredListi
                 });
                 return el;
             }
+            let savingOrder = false;
             if (!showingExisting) {
                 const details = document.createElement('details');
                 details.className = 'marketing-gallery-manage';
                 details.open = keepManageOpen;
                 const summary = document.createElement('summary');
                 summary.textContent = `Manage uploaded photos (${photos.length})`;
+                const hint = document.createElement('p');
+                hint.className = 'marketing-gallery-reorder-hint';
+                hint.textContent = 'Drag photos to rearrange them. The first photo is the cover. You can also focus a photo and use the arrow keys.';
                 const grid = document.createElement('div');
                 grid.className = 'marketing-gallery-manage-grid';
-                details.append(summary, grid);
+                details.append(summary, hint, grid);
                 root.appendChild(details);
+                let dragging = null;
+                const cards = [];
+                const labels = [];
+
+                function showOrder(order) {
+                    order.forEach((card, position) => {
+                        grid.appendChild(card);
+                        labels[cards.indexOf(card)].textContent = position === 0 ? 'Cover photo' : `Photo ${position + 1}`;
+                    });
+                }
+
+                function movedPhotoIds(from, to) {
+                    const ids = photos.map(item => String(item._id));
+                    const [id] = ids.splice(from, 1);
+                    ids.splice(to, 0, id);
+                    return ids;
+                }
+
+                async function reorder(from, to, restoreFocus = false) {
+                    if (savingOrder || from === to || to < 0 || to >= photos.length) return;
+                    savingOrder = true;
+                    const controls = root.querySelectorAll('button, input, select');
+                    controls.forEach(control => { control.disabled = true; });
+                    status.textContent = 'Saving…';
+                    try {
+                        await change('PUT', { photoIds: movedPhotoIds(from, to), revision: gallery.revision });
+                        if (!current()) return;
+                        draw(true, { text: `Photo moved to position ${to + 1} of ${photos.length}.` });
+                        if (restoreFocus) root.querySelectorAll('.marketing-gallery-photo-handle')[to]?.focus();
+                    } catch (error) {
+                        if (current()) {
+                            showOrder(cards);
+                            showError(error, controls);
+                            if (restoreFocus) root.querySelectorAll('.marketing-gallery-photo-handle')[from]?.focus();
+                        }
+                    } finally {
+                        savingOrder = false;
+                        if (unitId) loadUnitCardPhotos(projectId);
+                    }
+                }
+
+                function clearDrag(restore = true) {
+                    if (!dragging) return;
+                    cards[dragging.from].classList.remove('is-dragging');
+                    dragging.ghost?.remove();
+                    if (restore && dragging.started) showOrder(cards);
+                    dragging = null;
+                }
+
+                grid.addEventListener('pointermove', event => {
+                    if (!dragging || dragging.pointerId !== event.pointerId) return;
+                    if (!dragging.started) {
+                        if (Math.hypot(event.clientX - dragging.x, event.clientY - dragging.y) < 5) return;
+                        dragging.started = true;
+                        cards[dragging.from].classList.add('is-dragging');
+                        const ghost = document.createElement('img');
+                        ghost.className = 'marketing-gallery-drag-preview';
+                        ghost.src = photos[dragging.from].thumbnail || photos[dragging.from].url;
+                        ghost.alt = '';
+                        ghost.setAttribute('aria-hidden', 'true');
+                        document.body.appendChild(ghost);
+                        dragging.ghost = ghost;
+                    }
+                    dragging.ghost.style.left = `${event.clientX}px`;
+                    dragging.ghost.style.top = `${event.clientY}px`;
+                    const targetCard = document.elementFromPoint(event.clientX, event.clientY)?.closest('.marketing-gallery-card');
+                    const target = dragging.order.indexOf(targetCard);
+                    dragging.valid = target >= 0;
+                    if (target < 0) return;
+                    const from = dragging.order.indexOf(cards[dragging.from]);
+                    if (from !== target) {
+                        dragging.order.splice(from, 1);
+                        dragging.order.splice(target, 0, cards[dragging.from]);
+                        showOrder(dragging.order);
+                    }
+                });
+                grid.addEventListener('pointerup', async event => {
+                    if (!dragging || dragging.pointerId !== event.pointerId) return;
+                    const from = dragging.from;
+                    const to = dragging.order.indexOf(cards[from]);
+                    const save = dragging.started && dragging.valid && from !== to;
+                    clearDrag(!save);
+                    if (save) await reorder(from, to, true);
+                });
+                grid.addEventListener('pointercancel', event => {
+                    if (dragging?.pointerId === event.pointerId) clearDrag();
+                });
+                grid.addEventListener('lostpointercapture', event => {
+                    if (dragging?.pointerId === event.pointerId) clearDrag();
+                });
+
                 photos.forEach((photo, index) => {
                     const card = document.createElement('div');
                     card.className = 'marketing-gallery-card';
+                    cards.push(card);
                     const img = document.createElement('img');
-                    img.src = photo.thumbnail || photo.url; img.alt = `Website photo ${index + 1}`; img.loading = 'lazy'; img.decoding = 'async';
-                    card.appendChild(img);
+                    img.src = photo.thumbnail || photo.url; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+                    img.draggable = false;
+                    const handle = document.createElement('button');
+                    handle.type = 'button';
+                    handle.className = 'marketing-gallery-photo-handle';
+                    handle.setAttribute('aria-label', `Reorder photo ${index + 1} of ${photos.length}`);
+                    handle.appendChild(img);
+                    handle.addEventListener('pointerdown', event => {
+                        if (savingOrder || dragging || event.button !== 0 || photos.length < 2) return;
+                        event.preventDefault();
+                        handle.focus();
+                        dragging = { pointerId: event.pointerId, from: index, x: event.clientX, y: event.clientY, order: [...cards], started: false, valid: false, ghost: null };
+                        grid.setPointerCapture(event.pointerId);
+                    });
+                    handle.addEventListener('keydown', async event => {
+                        const direction = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+                        if (!direction || dragging) return;
+                        event.preventDefault();
+                        await reorder(index, index + direction, true);
+                    });
+                    card.appendChild(handle);
                     const label = document.createElement('strong');
                     label.textContent = index === 0 ? 'Cover photo' : `Photo ${index + 1}`;
+                    labels.push(label);
                     card.appendChild(label);
                     const actions = document.createElement('div');
                     actions.className = 'marketing-gallery-card-actions';
-                    const reorder = async newIndex => {
-                        const ids = photos.map(item => String(item._id));
-                        const [id] = ids.splice(index, 1);
-                        ids.splice(newIndex, 0, id);
-                        await change('PUT', { photoIds: ids, revision: gallery.revision });
-                    };
                     if (index > 0) {
-                        actions.appendChild(button('Cover', `Make photo ${index + 1} the cover`, () => reorder(0)));
-                        actions.appendChild(button('←', `Move photo ${index + 1} earlier`, () => reorder(index - 1)));
+                        actions.appendChild(button('Cover', `Make photo ${index + 1} the cover`, async () => {
+                            await change('PUT', { photoIds: movedPhotoIds(index, 0), revision: gallery.revision });
+                        }));
                     }
-                    if (index < photos.length - 1) actions.appendChild(button('→', `Move photo ${index + 1} later`, () => reorder(index + 1)));
                     actions.appendChild(button('Remove', `Remove photo ${index + 1}`, async () => {
                         if (!window.confirm('Remove this photo from this gallery? Other galleries will not be changed. If the gallery becomes empty, the website will show its existing photos.')) return;
                         await change('DELETE', null, String(photo._id));
@@ -332,7 +442,7 @@ async function loadMarketingGallery(root, projectId, unitId = '', preferredListi
             }
             let uploading = false;
             async function uploadPhotos(files) {
-                if (uploading) return;
+                if (uploading || savingOrder) return;
                 if (!files.length) {
                     status.textContent = 'Select or drop JPEG, PNG, WebP or GIF photos to upload.';
                     return;
