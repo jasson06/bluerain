@@ -1,5 +1,6 @@
 // maintenance estimates flow. Shared dependencies remain live through serverContext.
 // Route registration is invoked by server.js in its original order.
+const { notifyManagers } = require('../manager-notifications');
 module.exports = function createFlow(serverContext) {
 
 function getEstimateItemStatusFromMaintenanceStatus(status) {
@@ -141,6 +142,7 @@ async function syncMaintenanceRequestFromEstimateItem(estimate, item) {
   const request = await serverContext.MaintenanceRequest.findById(item.maintenanceRequestId);
   if (!request) return null;
 
+  const previousStatus = request.status;
   const assignedVendorId = item.assignedTo ? String(item.assignedTo) : '';
   const vendor = assignedVendorId
     ? await serverContext.Vendor.findById(assignedVendorId).select('name email')
@@ -178,6 +180,9 @@ async function syncMaintenanceRequestFromEstimateItem(estimate, item) {
   }
 
   await request.save();
+  if (previousStatus !== 'completed' && request.status === 'completed') {
+    notifyManagers(serverContext, 'maintenanceCompleted', { projectId: request.projectId, detail: request.title });
+  }
   await (0, serverContext.syncVendorAssignedEstimateItem)(estimate, item, request.assignedVendor);
   return request;
 }
@@ -337,6 +342,9 @@ async function syncMaintenanceScheduleToEstimate(schedule, options = {}) {
     }
     if (scheduleNeedsSave) {
       await schedule.save();
+    }
+    if (itemCreated) {
+      notifyManagers(serverContext, 'maintenanceOccurrence', { projectId: schedule.projectId, detail: schedule.title });
     }
     await (0, serverContext.syncVendorAssignedEstimateItem)(savedEstimate, savedItem, schedule.assignedVendor);
   }

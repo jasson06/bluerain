@@ -1,6 +1,7 @@
 // maintenance schedules flow. Shared dependencies remain live through serverContext.
 // Route registration is invoked by server.js in its original order.
 const withMaintenanceInvoices = require('../maintenance-invoices');
+const { notifyManagers } = require('../manager-notifications');
 module.exports = function createFlow(serverContext) {
 
 // Helper for overdue email
@@ -483,6 +484,7 @@ serverContext.app.post('/api/properties/:propertyId/maintenance-schedules', asyn
       cost: cost || 0
     });
     await schedule.save();
+    notifyManagers(serverContext, 'maintenanceSchedule', { projectId: schedule.projectId, detail: schedule.title });
     let responseSchedule = schedule;
     if (schedule.status === 'in-progress') {
       const syncResult = await (0, serverContext.syncMaintenanceScheduleToEstimate)(schedule, { createIfMissing: true });

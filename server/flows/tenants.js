@@ -1,5 +1,6 @@
 // tenants flow. Shared dependencies remain live through serverContext.
 // Route registration is invoked by server.js in its original order.
+const { notifyManagers } = require('../manager-notifications');
 module.exports = function createFlow(serverContext) {
 const tenantLifecycle = require('../tenant-lifecycle');
 const paymentBalances = require('../payment-balances')(serverContext);
@@ -69,6 +70,7 @@ serverContext.app.post('/api/properties/:propertyId/tenants', async (req, res) =
       leaseHistory: []
     });
     await tenant.save();
+    notifyManagers(serverContext, 'tenantAdded', { projectId: tenant.projectId, detail: tenant.name });
 
     // Update unit's tenant reference if unitId is provided
     if (req.body.unitId) {

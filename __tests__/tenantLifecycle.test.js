@@ -1,3 +1,4 @@
+jest.mock('../server/manager-notifications', () => ({ ...jest.requireActual('../server/manager-notifications'), notifyManagers: jest.fn() }));
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');

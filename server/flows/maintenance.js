@@ -1,6 +1,7 @@
 // maintenance flow. Shared dependencies remain live through serverContext.
 // Route registration is invoked by server.js in its original order.
 const withMaintenanceInvoices = require('../maintenance-invoices');
+const { notifyManagers } = require('../manager-notifications');
 module.exports = function createFlow(serverContext) {
 
 function deriveMaintenanceStatusFromStage(stage, fallback = 'pending') {
@@ -262,6 +263,7 @@ serverContext.app.post('/api/properties/:propertyId/maintenance', serverContext.
       (0, serverContext.appendMaintenanceSystemUpdate)(request, `Scheduled for ${(0, serverContext.formatMaintenanceTimelineDate)(scheduledFor)}.`);
     }
     await request.save();
+    notifyManagers(serverContext, 'maintenanceRequest', { projectId: request.projectId, detail: request.title });
     await (0, serverContext.syncMaintenanceRequestToEstimate)(request);
     res.status(201).json(await withMaintenanceInvoices(serverContext.Invoice, request));
   } catch (error) {
@@ -293,6 +295,7 @@ serverContext.app.patch('/api/properties/:propertyId/maintenance/:requestId', se
     const request = await serverContext.MaintenanceRequest.findById(req.params.requestId);
     if (!request) return res.status(404).json({ message: 'Maintenance request not found' });
 
+    const previousStatus = request.status;
     const nextWorkflowStage = (0, serverContext.normalizeMaintenanceWorkflowStage)(
       req.body.workflowStage,
       req.body.status || request.status,
@@ -310,6 +313,9 @@ serverContext.app.patch('/api/properties/:propertyId/maintenance/:requestId', se
     if (request.status === 'completed' && !request.completedAt) request.completedAt = new Date();
     if (request.status !== 'completed') request.completedAt = null;
     await request.save();
+    if (previousStatus !== 'completed' && request.status === 'completed') {
+      notifyManagers(serverContext, 'maintenanceCompleted', { projectId: request.projectId, detail: request.title });
+    }
     await (0, serverContext.syncMaintenanceRequestToEstimate)(request);
     res.json(await withMaintenanceInvoices(serverContext.Invoice, request));
   } catch (error) {
@@ -524,6 +530,9 @@ serverContext.app.put('/api/properties/:propertyId/maintenance/:requestId', serv
     }
 
     await request.save();
+    if (previousStatus !== 'completed' && request.status === 'completed') {
+      notifyManagers(serverContext, 'maintenanceCompleted', { projectId: request.projectId, detail: request.title });
+    }
     await (0, serverContext.syncMaintenanceRequestToEstimate)(request);
     res.json(await withMaintenanceInvoices(serverContext.Invoice, request));
   } catch (error) {

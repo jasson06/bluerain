@@ -661,10 +661,7 @@ if (!MONGO_URI) {
 
 const connectToDatabase = async () => {
   try {
-    await mongoose.connect(MONGO_URI, {
-      useNewUrlParser: true,        // Avoid deprecation warning
-      
-    });
+    await mongoose.connect(MONGO_URI);
     console.log("✅ Connected to MongoDB!");
   } catch (error) {
     console.error("❌ Error connecting to MongoDB:", error.message);
@@ -1107,6 +1104,16 @@ const managerSchema = new mongoose.Schema({
   name: { type: String, required: true },
   email: { type: String, required: true, unique: true },
   password: { type: String, required: true },
+  notificationSettings: {
+    taskAdded: { type: Boolean, default: false },
+    maintenanceRequest: { type: Boolean, default: false },
+    maintenanceCompleted: { type: Boolean, default: false },
+    maintenanceSchedule: { type: Boolean, default: false },
+    maintenanceOccurrence: { type: Boolean, default: false },
+    tenantAdded: { type: Boolean, default: false },
+    evictionStarted: { type: Boolean, default: false },
+    paymentRecorded: { type: Boolean, default: false }
+  },
   passwordResetToken: { type: String },
   passwordResetExpires: { type: Date }
 }, { timestamps: true });
@@ -2147,6 +2154,8 @@ serverFlows["vendors"].delete_api_vendors_id_w9();
 // ============================================================================
 serverFlows["auth"].get_api_manager_profile();
 serverFlows["auth"].put_api_manager_profile();
+serverFlows["auth"].get_api_manager_notification_settings();
+serverFlows["auth"].put_api_manager_notification_settings();
 
 serverFlows["auth"].put_api_manager_password();
 
@@ -2889,7 +2898,7 @@ serverFlows["system"].get_();
 // [FLOW: eviction-cases] Eviction case integration
 // ============================================================================
 // Implementation: eviction-cases.js
-require('./eviction-cases')({app,mongoose,Tenant,Project,Expense,Manager,authenticateManagerProfile,multer});
+require('./eviction-cases')({app,mongoose,Tenant,Project,Expense,Manager,transporter,authenticateManagerProfile,multer});
 
 
 // ============================================================================

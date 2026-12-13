@@ -5,6 +5,8 @@ const jwt = require('jsonwebtoken');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+jest.mock('../server/manager-notifications', () => ({ ...jest.requireActual('../server/manager-notifications'), notifyManagers: jest.fn() }));
+const { notifyManagers } = require('../server/manager-notifications');
 const createMaintenance = require('../server/flows/maintenance');
 const createAuth = require('../server/flows/auth');
 
@@ -85,6 +87,7 @@ test.each(['manager', 'tenant', 'system'])('managers can edit %s updates without
 });
 
     test.each(['patch', 'put'])('%s workflow changes save the verified manager name instead of System', async method => {
+        notifyManagers.mockClear();
         const { app, context, maintenance, token, base } = setup();
         const existing = maintenance.updates.toObject();
         maintenance.workflowStage = 'new';
@@ -100,11 +103,13 @@ test.each(['manager', 'tenant', 'system'])('managers can edit %s updates without
         expect(result.body.workflowStage).toBe('completed');
         expect(result.body.status).toBe('completed');
         expect(result.body.completedAt).toBeTruthy();
+        expect(notifyManagers).toHaveBeenCalledWith(context, 'maintenanceCompleted', { projectId: maintenance.projectId, detail: maintenance.title });
         expect(context.syncMaintenanceRequestToEstimate).toHaveBeenCalledWith(maintenance);
         await expect(maintenance.validate()).resolves.toBeUndefined();
         const unchanged = await request(app)[method](base.replace(/\/messages$/, ''))
             .set('Authorization', `Bearer ${token}`).send({ workflowStage: 'completed' }).expect(200);
         expect(unchanged.body.updates).toHaveLength(3);
+        expect(notifyManagers).toHaveBeenCalledTimes(1);
         const reopened = await request(app)[method](base.replace(/\/messages$/, ''))
             .set('Authorization', `Bearer ${token}`).send({ workflowStage: 'new', status: 'pending' }).expect(200);
         expect(reopened.body.completedAt).toBeNull();

@@ -1,3 +1,5 @@
+jest.mock('../server/manager-notifications', () => ({ ...jest.requireActual('../server/manager-notifications'), notifyManagers: jest.fn() }));
+const { notifyManagers } = require('../server/manager-notifications');
 const createPaymentsFlow = require('../server/flows/payments');
 
 function setup(previousPayments) {
@@ -46,6 +48,7 @@ function setup(previousPayments) {
 
 describe('posting replacement payments after a void', () => {
     test('a backdated receipt recalculates both its own and later running balances in a transaction', async () => {
+        notifyManagers.mockClear();
         const {handler,req,res,records,session,context} = setup([{_id:'later',date:'2026-10-20',amount:20,balance:23}]);
         Object.assign(req.body,{date:'2026-10-05',amount:23});
         await handler(req,res);
@@ -54,8 +57,10 @@ describe('posting replacement payments after a void', () => {
         expect(records.find(payment=>payment._id==='later').balance).toBe(0);
         expect(context.Payment.bulkWrite).toHaveBeenCalledWith(expect.any(Array),{ordered:true,session});
         expect(session.endSession).toHaveBeenCalled();
+        expect(notifyManagers).toHaveBeenCalledWith(context, 'paymentRecorded', expect.objectContaining({ projectId: 'property-1', detail: 'Tenant: $23.00' }));
     });
     test('deposit posting saves tenant deposit paid and refreshes running balances in one transaction', async () => {
+        notifyManagers.mockClear();
         const {handler,req,res,records,session,context} = setup([{_id:'later',applyTo:'deposit',date:'2026-10-20',amount:20,balance:80}]);
         Object.assign(req.body,{applyTo:'deposit',date:'2026-10-05',amount:30});
         await handler(req,res);
@@ -65,6 +70,7 @@ describe('posting replacement payments after a void', () => {
         expect(records.find(payment=>payment._id==='later').balance).toBe(50);
         expect(context.Tenant.findById.mock.results[1].value.session).toHaveBeenCalledWith(session);
         expect(session.endSession).toHaveBeenCalled();
+        expect(notifyManagers).toHaveBeenCalledWith(context, 'paymentRecorded', expect.objectContaining({ detail: 'Tenant: $30.00' }));
     });
     test('deposit balances include the pet deposit increase shown on the balance sheet', async () => {
         const {handler,req,res,tenant} = setup([{applyTo:'deposit',amount:20}]);
@@ -76,6 +82,7 @@ describe('posting replacement payments after a void', () => {
         expect(res.payload.calculationDetails.expectedDeposit).toBe(125);
     });
     test('a balance update failure aborts the transaction and does not report a saved payment', async () => {
+        notifyManagers.mockClear();
         const {handler,req,res,session,context} = setup([{_id:'later',date:'2026-10-20',amount:20,balance:23}]);
         context.Payment.bulkWrite.mockRejectedValue(new Error('Balance write failed'));
         const errorLog = jest.spyOn(console,'error').mockImplementation(()=>{});
@@ -85,6 +92,7 @@ describe('posting replacement payments after a void', () => {
             expect(res.code).toBe(500);
             expect(session.endSession).toHaveBeenCalled();
             expect(context.scheduleAutomaticQuickBooksPaymentSync).not.toHaveBeenCalled();
+            expect(notifyManagers).not.toHaveBeenCalled();
         } finally { errorLog.mockRestore(); }
     });
     test.each(['partial','adjustment','custom'])('%s rent payment uses the tenant monthly charge', async type => {
@@ -95,11 +103,13 @@ describe('posting replacement payments after a void', () => {
         expect(res.payload.payment).toMatchObject({type,applyTo:'rent',amount:20,balance:23});
     });
     test.each(['water','electric','trash','admin','late','other'])('%s payment keeps its selected category and has no rent balance', async category => {
+        notifyManagers.mockClear();
         const {handler,req,res} = setup([]);
         Object.assign(req.body,{applyTo:category,amount:20});
         await handler(req,res);
         expect(res.code).toBe(201);
         expect(res.payload.payment).toMatchObject({applyTo:category,amount:20,balance:0});
+        expect(notifyManagers).toHaveBeenCalledTimes(1);
     });
     test('restoring the prior lease repairs false credit while preserving payment amounts', async () => {
         const payment = {_id:'old-payment',tenantId:'tenant-1',type:'rent',applyTo:'rent',periodMonth:'2026-10',date:'2026-10-06',amount:1000,balance:-1000};

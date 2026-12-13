@@ -205,6 +205,16 @@
     "handlers": 2
   },
   {
+    "method": "get",
+    "url": "/api/manager/notification-settings",
+    "handlers": 2
+  },
+  {
+    "method": "put",
+    "url": "/api/manager/notification-settings",
+    "handlers": 2
+  },
+  {
     "method": "put",
     "url": "/api/manager/password",
     "handlers": 2

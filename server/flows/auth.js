@@ -1,5 +1,6 @@
 // auth flow. Shared dependencies remain live through serverContext.
 // Route registration is invoked by server.js in its original order.
+const { events: notificationEvents } = require('../manager-notifications');
 module.exports = function createFlow(serverContext) {
 
 // The account menu only reads or updates the authenticated manager's own profile.
@@ -45,6 +46,42 @@ serverContext.app.put('/api/manager/profile', serverContext.authenticateManagerP
     if (!manager) return res.status(404).json({ error: 'Manager not found.' });
     return res.json({ manager });
   } catch (_) { return res.status(500).json({ error: 'Unable to save profile.' }); }
+});
+}
+
+function get_api_manager_notification_settings() {
+serverContext.app.get('/api/manager/notification-settings', serverContext.authenticateManagerProfile, async (req, res) => {
+  try {
+    const manager = await serverContext.Manager.findById(req.profileManagerId).select('notificationSettings').lean();
+    if (!manager) return res.status(404).json({ error: 'Manager not found.' });
+    const settings = Object.fromEntries(Object.keys(notificationEvents).map(key => [key, manager.notificationSettings?.[key] === true]));
+    return res.json({ settings });
+  } catch (error) {
+    console.error('Error loading manager notification settings:', error);
+    return res.status(500).json({ error: 'Unable to load notification settings.' });
+  }
+});
+}
+
+function put_api_manager_notification_settings() {
+serverContext.app.put('/api/manager/notification-settings', serverContext.authenticateManagerProfile, async (req, res) => {
+  const settings = req.body?.settings;
+  const keys = Object.keys(notificationEvents);
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)
+    || Object.keys(settings).length !== keys.length
+    || keys.some(key => !Object.hasOwn(settings, key) || typeof settings[key] !== 'boolean')) {
+    return res.status(400).json({ error: 'Provide a valid choice for each notification.' });
+  }
+  try {
+    const manager = await serverContext.Manager.findByIdAndUpdate(
+      req.profileManagerId, { $set: { notificationSettings: settings } }, { new: true, runValidators: true }
+    ).select('notificationSettings').lean();
+    if (!manager) return res.status(404).json({ error: 'Manager not found.' });
+    return res.json({ settings: manager.notificationSettings });
+  } catch (error) {
+    console.error('Error saving manager notification settings:', error);
+    return res.status(500).json({ error: 'Unable to save notification settings.' });
+  }
 });
 }
 
@@ -614,6 +651,8 @@ return {
   authenticateManagerProfile,
   get_api_manager_profile,
   put_api_manager_profile,
+  get_api_manager_notification_settings,
+  put_api_manager_notification_settings,
   put_api_manager_password,
   get_api_managers_id,
   post_api_signup,

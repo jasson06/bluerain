@@ -1,3 +1,5 @@
+jest.mock('../server/manager-notifications', () => ({ ...jest.requireActual('../server/manager-notifications'), notifyManagers: jest.fn() }));
+const { notifyManagers } = require('../server/manager-notifications');
 const createSchedules = require('../server/flows/maintenance-schedules');
 const createEstimates = require('../server/flows/maintenance-estimates');
 const fs = require('fs');
@@ -92,10 +94,12 @@ test.each([
 });
 
 test.each(['pending', 'in-progress'])('due %s schedules create only one item across repeated edits', async status => {
+  notifyManagers.mockClear();
   const { items, edit } = setup({ daysUntilDue: 1, status, linked: false });
   await edit();
   await edit({ cost: 40 });
   expect(items).toHaveLength(1);
+  expect(notifyManagers.mock.calls.filter(([, event]) => event === 'maintenanceOccurrence')).toHaveLength(1);
   expect(items[0]).toMatchObject({ name: 'Updated inspection', total: 40 });
 });
 

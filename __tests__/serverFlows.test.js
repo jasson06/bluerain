@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+jest.mock('../server/manager-notifications', () => ({ ...jest.requireActual('../server/manager-notifications'), notifyManagers: jest.fn() }));
 const root = path.join(__dirname, '..');
 const flowDir = path.join(root, 'server', 'flows');
 const flowFiles = fs.readdirSync(flowDir).filter(name => name.endsWith('.js'));

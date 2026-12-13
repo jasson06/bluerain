@@ -1,5 +1,6 @@
 // tenant portal flow. Shared dependencies remain live through serverContext.
 // Route registration is invoked by server.js in its original order.
+const { notifyManagers } = require('../manager-notifications');
 module.exports = function createFlow(serverContext) {
 const creditValues = require('../payment-credit-values');
 
@@ -386,6 +387,7 @@ serverContext.app.post('/api/tenant-portal/maintenance', serverContext.authTenan
       }]
     });
 
+    notifyManagers(serverContext, 'maintenanceRequest', { projectId: request.projectId, detail: request.title });
     await (0, serverContext.syncMaintenanceRequestToEstimate)(request);
 
     res.status(201).json({ message: 'Maintenance request submitted', request });

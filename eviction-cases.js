@@ -1,4 +1,5 @@
 'use strict';
+const { notifyManagers } = require('./server/manager-notifications');
 const STAGES = ['review','notices','resolution','court','judgment','possession','closed'];
 const FIELDS = {
   notice:['title','noticeType','status','occurredAt','dueAt','method','recipient','server','amount','notes','documentId'],
@@ -37,7 +38,7 @@ function validateStage(c, stage, fields={}) {
   if(stage==='closed'&&(!fields.closureReason||!fields.closureNotes))throw Error('Closure requires a reason and final accounting/resolution notes.');
   if(fields.hold==='on-hold'&&stage!==c.stage)throw Error('Resolve the hold before changing stage.');
 }
-module.exports=function installEvictionCases({app,mongoose,Tenant,Project,Expense,Manager,authenticateManagerProfile,multer}){
+module.exports=function installEvictionCases({app,mongoose,Tenant,Project,Expense,Manager,transporter,authenticateManagerProfile,multer}){
   const schema=new mongoose.Schema({
     managerId:{type:mongoose.Schema.Types.ObjectId,default:null,index:true},tenantId:{type:mongoose.Schema.Types.ObjectId,required:true,index:true},projectId:{type:mongoose.Schema.Types.ObjectId,required:true,index:true},
     snapshot:mongoose.Schema.Types.Mixed,stage:{type:String,enum:STAGES,default:'review'},active:{type:Boolean,default:true},revision:{type:Number,default:0},
@@ -74,9 +75,11 @@ module.exports=function installEvictionCases({app,mongoose,Tenant,Project,Expens
     if(!text('reason')||!text('owner')||!text('county')||!text('precinct'))throw Error('Reason, owner, county and precinct are required.');
     await Case.init();
     if(await Case.findOne({tenantId:tenant._id,active:true}).lean()){const e=Error('An active case already exists for this tenant.');e.status=409;throw e;}
-    res.status(201).json(await Case.create({managerId:null,tenantId:tenant._id,projectId:tenant.projectId,reason:text('reason'),owner:text('owner'),county:text('county'),precinct:text('precinct'),
+    const created=await Case.create({managerId:null,tenantId:tenant._id,projectId:tenant.projectId,reason:text('reason'),owner:text('owner'),county:text('county'),precinct:text('precinct'),
       snapshot:{tenantName:tenant.name,propertyName:property.name,address:property.address,unitId:tenant.unitId,leaseStart:tenant.leaseStart,leaseEnd:tenant.leaseEnd,leaseType:tenant.leaseType,baseRent:tenant.baseRent,createdAt:new Date()},
-      audit:[audit(req,'Case opened',{reason:text('reason')})]}));
+      audit:[audit(req,'Case opened',{reason:text('reason')})]});
+    notifyManagers({Manager,Project,transporter},'evictionStarted',{projectId:tenant.projectId,detail:tenant.name});
+    res.status(201).json(created);
   }));
   app.get('/api/eviction-cases/:id',...auth,wrap(async(req,res)=>res.json(await find(req))));
   app.patch('/api/eviction-cases/:id',...auth,wrap(async(req,res)=>{

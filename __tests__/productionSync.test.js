@@ -109,6 +109,14 @@ test('whole server boot keeps production credentials, storage paths, schema fiel
   expect(uploads.args[1].location).toBe('/mnt/data/uploads');
 });
 
+test('database connection does not pass the deprecated URL parser option', () => {
+  const b = boot();
+  expect(b.mongoose.connect).toHaveBeenCalledTimes(1);
+  const [uri, options] = b.mongoose.connect.mock.calls[0];
+  expect(uri).toBe('mongodb://test.invalid/mock');
+  expect(options?.useNewUrlParser).toBeUndefined();
+});
+
 test('custom upload mount reaches every new upload flow and preserves HTTPS redirect', () => {
   const b = boot({ UPLOAD_DIR: '/custom/files' });
   for (const key of ['storage', 'w9Storage', 'maintenancePhotoStorage', 'maintenanceTempStorage', 'qcReworkStorage']) {

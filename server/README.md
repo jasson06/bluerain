@@ -25,6 +25,19 @@ To edit a flow, change its module. To add an endpoint, export its registration f
 
 No endpoint was removed or renamed. Existing `maintenance-qc.js` and `eviction-cases.js` integrations retain their registration and setup locations.
 
+## Manager email notifications
+
+Managers can opt in to individual immediate emails under **My profile > Email notifications**.
+All choices are off by default. Emails go to each opted-in manager's account address
+for events across the whole portfolio, including the manager's own actions. Recurring
+maintenance work is notified when its linked work item is created; payment alerts cover
+payments recorded in the app, not QuickBooks imports. Existing vendor and maintenance
+reminder emails are separate from these settings.
+
+Delivery uses the existing `SMTP_HOST`, `SMTP_PORT`, `EMAIL_USER` and `EMAIL_PASS`
+configuration. Notification failures are logged and do not roll back the underlying
+operation; delivery is best-effort and is not retried.
+
 ## Website photo galleries
 
 The **Website photos** section in the **Property** tab and unit details show
