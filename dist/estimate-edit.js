@@ -4288,19 +4288,6 @@ async function assignSingleLineItemToVendor(card, vendorId) {
   const vendor = window.vendorMap[vendorId];
   setListAssignedLoading(itemId, true);
   try {
-    const vendorResponse = await fetch(`/api/vendors/${vendorId}`);
-    const vendorDetails = vendorResponse.ok ? await vendorResponse.json() : vendor;
-    const vendorIsInvited = Array.isArray(vendorDetails?.assignedProjects)
-      && vendorDetails.assignedProjects.some((entry) => entry.projectId?.toString() === projectId);
-    if (!vendorIsInvited) {
-      const inviteResponse = await fetch('/api/invite', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(localStorage.getItem('token') ? { Authorization: `Bearer ${localStorage.getItem('token')}` } : {}) },
-        body: JSON.stringify({ emails: [vendor.email || ''], role: 'vendor', projectId })
-      });
-      if (!inviteResponse.ok) throw new Error('Failed to invite vendor to this project.');
-    }
-
     const item = buildVendorAssignmentItem(card, vendorId);
     const response = await fetch('/api/assign-items', {
       method: 'POST',
@@ -4358,48 +4345,6 @@ async function assignItemsToVendor() {
   if (!projectId || !estimateId) {
     showToast("Missing project or estimate ID!");
     return;
-  }
-
-  // ✅ Check if vendor is already invited to the project
-  let vendorIsInvited = false;
-  try {
-    // Fetch vendor details
-    const vendorRes = await fetch(`/api/vendors/${vendorId}`);
-    if (vendorRes.ok) {
-      const vendor = await vendorRes.json();
-      // Check assignedProjects for this project
-      vendorIsInvited = Array.isArray(vendor.assignedProjects) &&
-        vendor.assignedProjects.some(p => p.projectId?.toString() === projectId);
-    }
-  } catch (err) {
-    console.warn("Error checking vendor invitation:", err);
-  }
-
-  // If not invited, send invite first
-  if (!vendorIsInvited) {
-    try {
-      showToast("Inviting vendor to project...");
-      const inviteRes = await fetch("/api/invite", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...(localStorage.getItem('token') ? { Authorization: `Bearer ${localStorage.getItem('token')}` } : {}) },
-        body: JSON.stringify({
-          emails: [window.vendorMap[vendorId]?.email || ""],
-          role: "vendor",
-          projectId
-        })
-      });
-      if (!inviteRes.ok) {
-        showToast("Failed to invite vendor. Please try again.");
-        return;
-      }
-      showToast("Vendor invited! Proceeding to assign item...");
-      // Optionally wait for backend to update vendor assignment
-      await new Promise(r => setTimeout(r, 600));
-    } catch (err) {
-      console.error("Error sending invite:", err);
-      showToast("Error inviting vendor.");
-      return;
-    }
   }
 
   const selectedCards = Array.from(document.querySelectorAll(".line-item-select:checked"))
@@ -4472,7 +4417,10 @@ async function assignItemsToVendor() {
       body: JSON.stringify({ vendorId, projectId, estimateId, items: selectedItems }),
     });
 
-    if (!response.ok) throw new Error("Failed to assign items.");
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({ message: 'Failed to assign items.' }));
+      throw new Error(result.message || "Failed to assign items.");
+    }
 
     // ✅ Update UI for assigned items
     selectedItems.forEach((item) => {
@@ -4524,7 +4472,7 @@ async function assignItemsToVendor() {
     updatePage(); // Refresh totals and page
   } catch (error) {
     console.error("❌ Error assigning items:", error);
-    showToast("Error assigning items. Please try again.");
+    showToast(error.message || "Error assigning items. Please try again.");
   } finally {
     // Remove small loaders
     affectedCards.forEach(c => { try { setAssignLoading(c, false); } catch (_) {} });

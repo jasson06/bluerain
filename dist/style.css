@@ -1848,6 +1848,8 @@ input, textarea {
   outline: 2px solid #2563eb;
   outline-offset: -2px;
 }
+.vendor-table td.vendor-mobile-summary,
+.vendor-mobile-profile { display: none; }
 
 .vendor-table tr:hover { background: #f8fafc; }
 .vendor-jobs-pill {
@@ -2500,6 +2502,120 @@ input, textarea {
   }
 }
 
+@media (max-width: 768px) {
+  #subcontractors-section { overflow: visible; }
+  #subcontractors-section .subcontractors-content-grid { overflow: visible; min-height: 0; }
+  #subcontractors-section .vendor-table,
+  #subcontractors-section .vendor-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  #subcontractors-section .vendor-table {
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+  #subcontractors-section .vendor-table thead { display: none; }
+  #subcontractors-section .vendor-table tr.vendor-row-clickable {
+    display: grid;
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    margin-bottom: 8px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 1px 3px #0f172a0d;
+    cursor: default;
+  }
+  #subcontractors-section .vendor-table tr.vendor-row-clickable > td {
+    display: none;
+    min-width: 0;
+    border: 0;
+    white-space: normal;
+  }
+  #subcontractors-section .vendor-table tr.vendor-row-clickable > td.vendor-mobile-summary {
+    display: block;
+    order: -1;
+    padding: 0;
+  }
+  #subcontractors-section .vendor-table tr.is-expanded > td:not(.vendor-mobile-summary):not(.vendor-mobile-name):not(.vendor-mobile-title):not(.vendor-mobile-status) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 7px 12px;
+    overflow-wrap: anywhere;
+  }
+  #subcontractors-section .vendor-table tr.is-expanded > td[data-label]:not(.vendor-mobile-status)::before {
+    content: attr(data-label);
+    flex: 0 0 64px;
+    color: #64748b;
+    font-size: .78rem;
+    font-weight: 600;
+  }
+  .vendor-mobile-expand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 60px;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 10px 124px 10px 12px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+  }
+  .vendor-mobile-expand:focus-visible, .vendor-mobile-profile:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: -2px;
+  }
+  .vendor-mobile-summary-text { display: grid; flex: 1; min-width: 0; gap: 2px; }
+  .vendor-mobile-summary-name { color: #0f172a; font-size: .9rem; font-weight: 700; overflow-wrap: anywhere; }
+  .vendor-mobile-summary-title { color: #64748b; font-size: .75rem; overflow-wrap: anywhere; }
+  #subcontractors-section .vendor-table tr.vendor-row-clickable > td.vendor-mobile-status {
+    display: block;
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    padding: 0;
+  }
+  .vendor-mobile-chevron {
+    order: -1;
+    align-self: flex-start;
+    margin-top: 5px;
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-right: 2px solid #64748b;
+    border-bottom: 2px solid #64748b;
+    transform: rotate(45deg);
+    transition: transform .15s ease;
+  }
+  .is-expanded .vendor-mobile-chevron { transform: rotate(225deg); }
+  #subcontractors-section .vendor-table tr.is-expanded > .vendor-actions-cell {
+    justify-content: space-between;
+    padding-bottom: 12px;
+  }
+  #subcontractors-section .vendor-actions-cell .vendor-dropdown-menu { top: calc(100% - 8px); }
+  .vendor-mobile-profile {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 6px 10px;
+    border: 1px solid #bfdbfe;
+    border-radius: 8px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: .8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}
+
 
 
 
@@ -2510,6 +2626,9 @@ input, textarea {
   padding: 4px 10px;
   font-size: 18px;
   user-select: none;
+  border: 0;
+  background: transparent;
+  color: #0f172a;
 }
 
 .vendor-dropdown-menu {

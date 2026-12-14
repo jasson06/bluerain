@@ -722,7 +722,7 @@ function post_api_assign_items() {
 serverContext.app.post("/api/assign-items", async (req, res) => {
   const { vendorId, projectId, estimateId, items } = req.body;
 
-  if (!vendorId || !projectId || !estimateId || !items || items.length === 0) {
+  if (!vendorId || !projectId || !estimateId || !Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ message: "Missing required fields." });
   }
 
@@ -735,15 +735,30 @@ serverContext.app.post("/api/assign-items", async (req, res) => {
     if (!vendor) return res.status(404).json({ message: "Vendor not found." });
     if (!estimate) return res.status(404).json({ message: "Estimate not found." });
     if (!project) return res.status(404).json({ message: "Project not found." });
+    if (String(estimate.projectId?._id || estimate.projectId) !== String(projectId)) {
+      return res.status(400).json({ message: "Estimate does not belong to this project." });
+    }
+
+    const estimateItemIds = new Set(estimate.lineItems.flatMap(category =>
+      (category.items || []).map(item => String(item._id))
+    ));
+    if (items.some(item => !item?.itemId || !estimateItemIds.has(String(item.itemId)))) {
+      return res.status(400).json({ message: "One or more line items were not found in this estimate." });
+    }
+
+    const alreadyAssigned = vendor.assignedProjects.some(entry =>
+      entry.projectId && String(entry.projectId._id || entry.projectId) === String(projectId)
+    );
+    if (!alreadyAssigned) vendor.assignedProjects.push({ projectId, status: 'new' });
 
     let updatedAssignedItems = [];
 
     for (const item of items) {
       // 🔎 Find the item inside the estimate
       const foundCategory = estimate.lineItems.find(cat => 
-        cat.items.some(i => i._id.toString() === item.itemId)
+        cat.items.some(i => i._id.toString() === String(item.itemId))
       );
-      const estimateItem = foundCategory?.items.find(i => i._id.toString() === item.itemId);
+      const estimateItem = foundCategory?.items.find(i => i._id.toString() === String(item.itemId));
 
       if (!estimateItem) {
         console.warn(`⚠️ Item ${item.itemId} not found in estimate.`);
@@ -754,7 +769,7 @@ serverContext.app.post("/api/assign-items", async (req, res) => {
    const costCode = estimateItem.costCode || "Uncategorized";
 
       // ✅ Check if item is already assigned
-      let vendorItem = vendor.assignedItems.find(i => i.itemId.toString() === item.itemId);
+      let vendorItem = vendor.assignedItems.find(i => i.itemId.toString() === String(item.itemId));
 
       if (!vendorItem) {
         // ➡️ Create new assigned item

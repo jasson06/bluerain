@@ -1741,6 +1741,7 @@ let vendorEditId = null;
 let vendorsCache = [];
 let activeVendorDetailsId = null;
 let activeVendorDetailsTab = 'basic';
+const expandedMobileVendors = new Set();
 const vendorProjectLookupCache = new Map();
 
 function isMobileView() {
@@ -2428,7 +2429,8 @@ async function fetchVendors() {
     vendors.forEach(vendor => {
       const tr = document.createElement('tr');
       tr.className = 'vendor-row-clickable';
-      tr.tabIndex = 0;
+      tr.tabIndex = isMobileView() ? -1 : 0;
+      if (expandedMobileVendors.has(String(vendor._id))) tr.classList.add('is-expanded');
       tr.dataset.name = (vendor.name || '').toLowerCase();
       tr.dataset.email = (vendor.email || '').toLowerCase();
       tr.dataset.phone = (vendor.phone || '').toLowerCase();
@@ -2436,16 +2438,21 @@ async function fetchVendors() {
       tr.dataset.status = (vendor.status || 'inactive').toLowerCase();
 
       const nameTd = document.createElement('td');
+      nameTd.className = 'vendor-mobile-name';
       nameTd.textContent = vendor.name || '';
 
       const titleTd = document.createElement('td');
+      titleTd.className = 'vendor-mobile-title';
       titleTd.textContent = vendor.title || '';
 
       const statusTd = document.createElement('td');
+      statusTd.className = 'vendor-mobile-status';
+      statusTd.dataset.label = 'Status';
       const statusValue = vendor.status || 'inactive';
       // Inline editable status dropdown
       const statusSelect = document.createElement('select');
       statusSelect.className = 'vendor-status-select';
+      statusSelect.setAttribute('aria-label', `Status for ${vendor.name || 'subcontractor'}`);
       ['inactive','active'].forEach(opt => {
         const o = document.createElement('option');
         o.value = opt; o.textContent = opt.charAt(0).toUpperCase() + opt.slice(1);
@@ -2462,6 +2469,7 @@ async function fetchVendors() {
       statusTd.appendChild(statusSelect);
 
       const accountTd = document.createElement('td');
+      accountTd.dataset.label = 'Account';
       const accountStatus = document.createElement('span');
       const accountActivated = vendor.isActive || (vendor.status === 'active' && !!vendor.password);
       accountStatus.className = `vendor-account-status ${accountActivated ? 'is-activated' : vendor.isInvited ? 'is-invited' : 'is-not-invited'}`;
@@ -2482,12 +2490,15 @@ async function fetchVendors() {
       }
 
       const emailTd = document.createElement('td');
+      emailTd.dataset.label = 'Email';
       emailTd.textContent = vendor.email || '';
 
       const phoneTd = document.createElement('td');
+      phoneTd.dataset.label = 'Phone';
       phoneTd.textContent = vendor.phone || '';
 
       const w9Td = document.createElement('td');
+      w9Td.dataset.label = 'W9';
       const w9Path = vendor.documents && vendor.documents.w9Path ? vendor.documents.w9Path : '';
       if (w9Path) {
         // Green pill with check icon and link
@@ -2553,7 +2564,8 @@ async function fetchVendors() {
       actionsTd.className = 'vendor-actions-cell';
       actionsTd.addEventListener('click', (event) => event.stopPropagation());
       actionsTd.innerHTML = `
-        <span class="vendor-menu-toggle" onclick="toggleVendorMenu(event, '${vendor._id}')">⋮</span>
+        <button type="button" class="vendor-mobile-profile">View full profile</button>
+        <button type="button" class="vendor-menu-toggle" aria-label="Subcontractor actions" aria-expanded="false" aria-controls="vendor-menu-${vendor._id}" onclick="toggleVendorMenu(event, '${vendor._id}')">⋮</button>
         <div class="vendor-dropdown-menu" id="vendor-menu-${vendor._id}">
           <button onclick="event.stopPropagation(); openEditVendor('${vendor._id}')">✏️ Edit</button>
           <button onclick="event.stopPropagation(); deleteVendor('${vendor._id}')">🗑️ Delete</button>
@@ -2561,6 +2573,48 @@ async function fetchVendors() {
           <button onclick="event.stopPropagation(); uploadVendorW9('${vendor._id}')">📄 Upload W9</button>
           <button onclick="event.stopPropagation(); signInAsVendor('${vendor._id}')">🔐 Sign In</button>
         </div>`;
+      actionsTd.querySelector('.vendor-mobile-profile').addEventListener('click', () => {
+        activeVendorDetailsTab = 'basic';
+        openVendorDetailsModal(vendor._id);
+      });
+
+      const mobileSummary = document.createElement('td');
+      mobileSummary.className = 'vendor-mobile-summary';
+      mobileSummary.colSpan = 8;
+      const expandButton = document.createElement('button');
+      expandButton.type = 'button';
+      expandButton.className = 'vendor-mobile-expand';
+      expandButton.setAttribute('aria-expanded', String(expandedMobileVendors.has(String(vendor._id))));
+      const summaryText = document.createElement('span');
+      summaryText.className = 'vendor-mobile-summary-text';
+      const summaryName = document.createElement('span');
+      summaryName.className = 'vendor-mobile-summary-name';
+      summaryName.textContent = vendor.name || 'Unnamed subcontractor';
+      summaryText.appendChild(summaryName);
+      if (vendor.title) {
+        const summaryTitle = document.createElement('span');
+        summaryTitle.className = 'vendor-mobile-summary-title';
+        summaryTitle.textContent = vendor.title;
+        summaryText.appendChild(summaryTitle);
+      }
+      const chevron = document.createElement('span');
+      chevron.className = 'vendor-mobile-chevron';
+      chevron.setAttribute('aria-hidden', 'true');
+      expandButton.appendChild(summaryText);
+      expandButton.appendChild(chevron);
+      expandButton.addEventListener('click', event => {
+        event.stopPropagation();
+        const expanded = !expandedMobileVendors.has(String(vendor._id));
+        if (expanded) expandedMobileVendors.add(String(vendor._id));
+        else {
+          expandedMobileVendors.delete(String(vendor._id));
+          actionsTd.querySelector('.vendor-dropdown-menu').style.display = 'none';
+          actionsTd.querySelector('.vendor-menu-toggle').setAttribute('aria-expanded', 'false');
+        }
+        tr.classList.toggle('is-expanded', expanded);
+        expandButton.setAttribute('aria-expanded', String(expanded));
+      });
+      mobileSummary.appendChild(expandButton);
 
       tr.appendChild(nameTd);
       tr.appendChild(titleTd);
@@ -2570,13 +2624,15 @@ async function fetchVendors() {
       tr.appendChild(phoneTd);
       tr.appendChild(w9Td);
       tr.appendChild(actionsTd);
+      tr.appendChild(mobileSummary);
 
       tr.addEventListener('click', () => {
+        if (isMobileView()) return;
         activeVendorDetailsTab = 'basic';
         openVendorDetailsModal(vendor._id);
       });
       tr.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
+        if (!isMobileView() && event.target === tr && (event.key === 'Enter' || event.key === ' ')) {
           event.preventDefault();
           activeVendorDetailsTab = 'basic';
           openVendorDetailsModal(vendor._id);
@@ -2597,6 +2653,13 @@ async function fetchVendors() {
     showVendorOnboardingFeedback('Unable to load subcontractors. Please refresh the page and try again.', true);
   }
 }
+
+window.addEventListener('resize', () => {
+  if (!vendorTableBody) return;
+  vendorTableBody.querySelectorAll('tr.vendor-row-clickable').forEach(row => {
+    row.tabIndex = isMobileView() ? -1 : 0;
+  });
+});
 
 // Inline status update
 async function updateVendorStatus(id, newStatus, rowEl, selectEl) {
@@ -2624,6 +2687,8 @@ async function updateVendorStatus(id, newStatus, rowEl, selectEl) {
     showToast('Status updated');
   } catch (e) {
     console.error('Status update error', e);
+    selectEl.value = rowEl.dataset.status || 'inactive';
+    applyStatusSelectStyle(selectEl);
     showToast('Error updating status');
   }
 }
@@ -2822,18 +2887,23 @@ document.addEventListener('keydown', (event) => {
 
 function toggleVendorMenu(event, id) {
   event.stopPropagation();
-  document.querySelectorAll('.vendor-dropdown-menu').forEach(menu => {
-    if (menu.id !== `vendor-menu-${id}`) menu.style.display = 'none';
-  });
-
   const menu = document.getElementById(`vendor-menu-${id}`);
-  menu.style.display = (menu.style.display === 'flex') ? 'none' : 'flex';
+  const opening = menu.style.display !== 'flex';
+  document.querySelectorAll('.vendor-dropdown-menu').forEach(menu => {
+    menu.style.display = 'none';
+  });
+  document.querySelectorAll('.vendor-menu-toggle').forEach(button => button.setAttribute('aria-expanded', 'false'));
+  if (opening) {
+    menu.style.display = 'flex';
+    event.currentTarget.setAttribute('aria-expanded', 'true');
+  }
 }
 
 document.addEventListener('click', () => {
   document.querySelectorAll('.vendor-dropdown-menu').forEach(menu => {
     menu.style.display = 'none';
   });
+  document.querySelectorAll('.vendor-menu-toggle').forEach(button => button.setAttribute('aria-expanded', 'false'));
 });
 
 
@@ -2867,6 +2937,7 @@ function openEditVendor(id) {
   const v = vendorsCache.find(x => x._id === id);
   if (!v) return;
   document.querySelectorAll('.vendor-dropdown-menu').forEach(menu => menu.style.display = 'none');
+  document.querySelectorAll('.vendor-menu-toggle').forEach(button => button.setAttribute('aria-expanded', 'false'));
   vendorEditId = id;
   // populate form
   document.getElementById('vendorName').value = v.name || '';

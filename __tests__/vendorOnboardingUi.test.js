@@ -84,14 +84,32 @@ test('sending an invitation requires an email before creating a record', async (
   expect(feedback.textContent).toContain('Enter an email');
 });
 
-test('the account column shows onboarding progress and a visible resend action', async () => {
-  const createElement = tag => ({
-    tag, children: [], dataset: {}, style: {}, classList: { add() {}, remove() {} },
-    appendChild(child) { this.children.push(child); },
-    addEventListener(event, handler) { this[event] = handler; }
-  });
+function setupVendorTable(mobile = false) {
+  const createElement = tag => {
+    const classes = new Set();
+    const nodes = {};
+    return {
+      tag, children: [], dataset: {}, style: {}, attributes: {},
+      classList: {
+        add: value => classes.add(value),
+        toggle: (value, enabled) => enabled ? classes.add(value) : classes.delete(value),
+        contains: value => classes.has(value)
+      },
+      setAttribute(name, value) { this.attributes[name] = value; },
+      appendChild(child) { this.children.push(child); },
+      addEventListener(event, handler) { this[event] = handler; },
+      querySelector(selector) {
+        if (!nodes[selector]) nodes[selector] = createElement(selector);
+        return nodes[selector];
+      },
+      querySelectorAll: () => []
+    };
+  };
   const tbody = createElement('tbody');
+  tbody.querySelectorAll = () => tbody.children;
   const inviteVendor = jest.fn().mockResolvedValue();
+  const openVendorDetailsModal = jest.fn();
+  const window = { addEventListener: jest.fn() };
   const context = vm.createContext({
     document: { createElement }, vendorTableBody: tbody, vendorsCache: [],
     fetch: jest.fn().mockResolvedValue(response(true, [
@@ -99,11 +117,17 @@ test('the account column shows onboarding progress and a visible resend action',
       { _id: 'two', name: 'Two', status: 'inactive', isInvited: true },
       { _id: 'three', name: 'Three', status: 'active', isActive: true }
     ])),
-    applyStatusSelectStyle() {}, inviteVendor, activeVendorDetailsId: null,
+    applyStatusSelectStyle() {}, inviteVendor, activeVendorDetailsId: null, activeVendorDetailsTab: null,
+    expandedMobileVendors: new Set(), isMobileView: () => mobile, openVendorDetailsModal, window,
     console: { error: jest.fn() }
   });
   const source = read('script.js');
   vm.runInContext(source.slice(source.indexOf('async function fetchVendors()'), source.indexOf('// Inline status update')), context);
+  return { context, tbody, inviteVendor, openVendorDetailsModal, window, setMobile: value => { mobile = value; } };
+}
+
+test('the account column shows onboarding progress and a visible resend action', async () => {
+  const { context, tbody, inviteVendor } = setupVendorTable();
   await context.fetchVendors();
   const accounts = tbody.children.map(row => row.children[3]);
   expect(accounts.map(cell => cell.children[0].textContent)).toEqual(['Not invited', 'Invitation sent', 'Account activated']);
@@ -120,6 +144,97 @@ test('the account column shows onboarding progress and a visible resend action',
   expect(stopPropagation).toHaveBeenCalled();
   await accounts[1].children[1].click({ stopPropagation() {} });
   expect(inviteVendor).toHaveBeenCalledWith('two');
+});
+
+test('mobile summaries expand independently, retain state on refresh, and open the full profile', async () => {
+  const { context, tbody, openVendorDetailsModal, window, setMobile } = setupVendorTable(true);
+  await context.fetchVendors();
+  const [first, second] = tbody.children;
+  const firstButton = first.children[8].children[0];
+  const secondButton = second.children[8].children[0];
+  expect(first.tabIndex).toBe(-1);
+  expect(firstButton.attributes['aria-expanded']).toBe('false');
+  expect(firstButton.children[0].children[0].textContent).toBe('One');
+  const status = first.children[2].children[0];
+  expect(status.className).toBe('vendor-status-select');
+  expect(status.attributes['aria-label']).toBe('Status for One');
+  expect(status.children.find(option => option.selected).value).toBe('inactive');
+  expect(second.children[2].children[0].children.find(option => option.selected).value).toBe('inactive');
+  expect(tbody.children[2].children[2].children[0].children.find(option => option.selected).value).toBe('active');
+  expect(first.children[3].children[0].textContent).toBe('Not invited');
+  firstButton.click({ stopPropagation() {} });
+  expect(first.classList.contains('is-expanded')).toBe(true);
+  expect(firstButton.attributes['aria-expanded']).toBe('true');
+  expect(secondButton.attributes['aria-expanded']).toBe('false');
+  first.children[7].querySelector('.vendor-mobile-profile').click();
+  expect(openVendorDetailsModal).toHaveBeenCalledWith('one');
+  first.click();
+  expect(openVendorDetailsModal).toHaveBeenCalledTimes(1);
+  first.children[7].querySelector('.vendor-dropdown-menu').style.display = 'flex';
+  first.children[7].querySelector('.vendor-menu-toggle').setAttribute('aria-expanded', 'true');
+  firstButton.click({ stopPropagation() {} });
+  expect(first.classList.contains('is-expanded')).toBe(false);
+  expect(firstButton.attributes['aria-expanded']).toBe('false');
+  expect(first.children[7].querySelector('.vendor-dropdown-menu').style.display).toBe('none');
+  expect(first.children[7].querySelector('.vendor-menu-toggle').attributes['aria-expanded']).toBe('false');
+  firstButton.click({ stopPropagation() {} });
+  tbody.children = [];
+  await context.fetchVendors();
+  expect(tbody.children[0].classList.contains('is-expanded')).toBe(true);
+  expect(tbody.children[0].children[8].children[0].attributes['aria-expanded']).toBe('true');
+  setMobile(false);
+  window.addEventListener.mock.calls.find(([event]) => event === 'resize')[1]();
+  expect(tbody.children[0].tabIndex).toBe(0);
+  tbody.children[0].click();
+  expect(openVendorDetailsModal).toHaveBeenCalledTimes(2);
+});
+
+test.each(['rejected', 'network'])('status select reverts when saving fails: %s', async failure => {
+  const row = { dataset: { status: 'active' } };
+  const select = {
+    value: 'inactive',
+    classList: { add: jest.fn(), remove: jest.fn() }
+  };
+  const context = vm.createContext({
+    fetch: failure === 'network'
+      ? jest.fn().mockRejectedValue(new Error('Network failed'))
+      : jest.fn().mockResolvedValue(response(false, { message: 'Save failed' })),
+    showToast: jest.fn(), console: { error: jest.fn() }
+  });
+  const source = read('script.js');
+  vm.runInContext(source.slice(source.indexOf('async function updateVendorStatus('), source.indexOf('function showVendorOnboardingFeedback(')), context);
+  await context.updateVendorStatus('one', 'inactive', row, select);
+  expect(select.value).toBe('active');
+  expect(select.classList.add).toHaveBeenCalledWith('status-active');
+  expect(context.showToast).toHaveBeenCalledWith(failure === 'network' ? 'Error updating status' : 'Save failed');
+});
+
+test('action menus keep their expanded state in sync when switching or closing', () => {
+  const menus = ['one', 'two'].map(id => ({ id: `vendor-menu-${id}`, style: {} }));
+  const buttons = menus.map(() => ({
+    attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; }
+  }));
+  let close;
+  const document = {
+    getElementById: id => menus.find(menu => menu.id === id),
+    querySelectorAll: selector => selector === '.vendor-dropdown-menu' ? menus : buttons,
+    addEventListener: (_, handler) => { close = handler; }
+  };
+  const context = vm.createContext({ document });
+  const source = read('script.js');
+  vm.runInContext(source.slice(source.indexOf('function toggleVendorMenu('), source.indexOf('// Delete vendor by ID')), context);
+  const event = index => ({ stopPropagation() {}, currentTarget: buttons[index] });
+  context.toggleVendorMenu(event(0), 'one');
+  expect(menus[0].style.display).toBe('flex');
+  expect(buttons[0].attributes['aria-expanded']).toBe('true');
+  context.toggleVendorMenu(event(1), 'two');
+  expect(menus[0].style.display).toBe('none');
+  expect(buttons[0].attributes['aria-expanded']).toBe('false');
+  expect(buttons[1].attributes['aria-expanded']).toBe('true');
+  close();
+  expect(menus[1].style.display).toBe('none');
+  expect(buttons[1].attributes['aria-expanded']).toBe('false');
 });
 
 function setupActivation(url) {
