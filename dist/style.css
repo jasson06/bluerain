@@ -1137,7 +1137,7 @@ input, textarea {
   }
 
   body {
-      font-size: 13px;
+      font-size: 11px;
       line-height: 1;
   }
 
@@ -2463,7 +2463,7 @@ input, textarea {
 @media (max-width: 900px) {
   .subcontractors-content-grid { grid-template-columns: 1fr; }
   .add-vendor-form { grid-template-columns: 1fr; }
-  .subcontractors-toolbar { flex-wrap: wrap; }
+  .subcontractors-toolbar { flex-wrap: nowrap; }
   .subcontractors-search { min-width: 0; }
   .vendor-form-actions button { width: 100%; }
   /* Enable sideways scroll for the subcontractors table on small screens */
@@ -2503,6 +2503,124 @@ input, textarea {
 }
 
 @media (max-width: 768px) {
+  .vendor-side-modal-panel {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    box-sizing: border-box;
+    border-left: 0;
+  }
+  .vendor-side-modal button { margin: 0; }
+  .vendor-side-modal-header {
+    flex-shrink: 0;
+    gap: 10px;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 12px;
+  }
+  .vendor-side-modal-header > div { min-width: 0; }
+  .vendor-side-modal-header h3 {
+    font-size: 1.2rem;
+    overflow-wrap: anywhere;
+  }
+  .vendor-side-modal-subtitle { overflow-wrap: anywhere; }
+  .vendor-side-modal-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  .vendor-side-modal-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex-shrink: 0;
+    gap: 4px;
+    padding: 0 12px;
+  }
+  .vendor-details-tab {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 2px;
+    font-size: .75rem;
+    line-height: 1.2;
+    white-space: normal;
+  }
+  .vendor-side-modal-body {
+    min-height: 0;
+    padding: 14px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
+  }
+  .vendor-info-grid { gap: 10px; }
+  .vendor-info-card, .vendor-document-card, .vendor-empty-state { padding: 12px; }
+  .vendor-side-modal .vendor-field input,
+  .vendor-side-modal .vendor-field textarea,
+  .vendor-side-modal .vendor-field select,
+  .vendor-side-modal .vendor-assignment-filters input,
+  .vendor-side-modal .vendor-assignment-filters select {
+    box-sizing: border-box;
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .vendor-side-modal .vendor-field textarea { height: auto; min-height: 72px; }
+  .vendor-side-modal .vendor-form-actions { margin-top: 12px; }
+  .vendor-side-modal .vendor-inline-save { width: 100%; min-height: 44px; }
+  .vendor-assignment-filters { gap: 8px; }
+  .vendor-assignment-table-wrap {
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+    background: transparent;
+  }
+  .vendor-side-modal .vendor-assignment-table,
+  .vendor-side-modal .vendor-assignment-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .vendor-assignment-table thead { display: none; }
+  .vendor-side-modal .vendor-assignment-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 10px;
+    padding: 14px;
+    border: 1px solid #e5edf7;
+    border-radius: 14px;
+    background: #fff;
+  }
+  .vendor-side-modal .vendor-assignment-table td {
+    display: block;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .vendor-side-modal .vendor-assignment-table td:nth-child(1),
+  .vendor-side-modal .vendor-assignment-table td:nth-child(2),
+  .vendor-side-modal .vendor-assignment-table td:nth-child(5) {
+    grid-column: 1 / -1;
+  }
+  .vendor-assignment-table td:nth-child(1)::before,
+  .vendor-assignment-table td:nth-child(5)::before {
+    display: block;
+    margin-bottom: 6px;
+    color: #64748b;
+    font-size: .7rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .vendor-assignment-table td:nth-child(1)::before { content: 'Project'; }
+  .vendor-assignment-table td:nth-child(5)::before { content: 'Photos'; }
+  .vendor-assignment-status-field, .vendor-assignment-date-field { min-width: 0; }
+  .vendor-assignment-current-date { margin-top: 0; }
+  .vendor-assignment-photos { max-width: 100%; }
+  .vendor-document-actions { width: 100%; }
+  .vendor-document-actions .vendor-document-btn,
+  .vendor-document-actions .vendor-document-link { min-height: 44px; }
+
   #subcontractors-section { overflow: visible; }
   #subcontractors-section .subcontractors-content-grid { overflow: visible; min-height: 0; }
   #subcontractors-section .vendor-table,

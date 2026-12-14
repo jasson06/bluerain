@@ -2388,7 +2388,7 @@ function openSubcontractorsModal() {
     const backBtn = document.createElement('button');
     backBtn.id = 'backToDashboardSubcontractors';
     backBtn.textContent = '← Back to Dashboard';
-    backBtn.style.cssText = 'margin-bottom:18px;margin-top:8px;padding:7px 18px;font-size:1rem;border-radius:7px;background:#3282b8;color:#fff;border:none;cursor:pointer;font-weight:600;box-shadow:0 2px 8px rgba(37,99,235,0.08);';
+    backBtn.style.cssText = 'margin-bottom:0px;margin-top:0px;padding:7px 18px;font-size:1rem;border-radius:7px;background:#3282b8;color:#fff;border:none;cursor:pointer;font-weight:600;box-shadow:0 2px 8px rgba(37,99,235,0.08);';
     subcontractorsSection.insertBefore(backBtn, subcontractorsSection.firstChild);
     backBtn.addEventListener('click', () => {
       closeVendorDetailsModal();
@@ -3151,7 +3151,7 @@ if (assignmentSection && !document.getElementById('backToDashboardAssignments'))
   const backBtn = document.createElement('button');
   backBtn.id = 'backToDashboardAssignments';
   backBtn.textContent = '← Back to Dashboard';
-  backBtn.style.cssText = 'margin-bottom:18px;margin-top:8px;padding:7px 18px;font-size:1rem;border-radius:7px;background:#3282b8;color:#fff;border:none;cursor:pointer;font-weight:600;box-shadow:0 2px 8px rgba(37,99,235,0.08);';
+  backBtn.style.cssText = 'margin-bottom:10px;margin-top:0px;padding:7px 18px;font-size:1rem;border-radius:7px;background:#3282b8;color:#fff;border:none;cursor:pointer;font-weight:600;box-shadow:0 2px 8px rgba(37,99,235,0.08);';
   assignmentSection.insertBefore(backBtn, assignmentSection.firstChild);
   backBtn.addEventListener('click', () => {
     showDashboardFromAnySection();
