@@ -19,6 +19,32 @@ function setup(state) {
 }
 
 describe('payment row tenant and unit display', () => {
+    test('a notification opens the page containing an older payment and highlights its row', () => {
+        const payments = Array.from({length: 61}, (_, index) => ({
+            _id: `payment-${index}`, amount: 10, type: 'rent', applyTo: 'rent',
+            date: new Date(2026, 0, index + 1).toISOString()
+        }));
+        const context = setup({ payments, tenants: [], units: [], notificationFocusPayment: 'payment-0' });
+        const list = {innerHTML: '', querySelector: jest.fn(() => null)};
+        context.document.getElementById = id => id === 'paymentsList' ? list : null;
+        context.window.__paymentsFiltersInitialized = true;
+        context.initializePaymentPeriodFilter = jest.fn();
+        context.getPaymentSearchAndSort = () => ({query: {tokens: {}, text: ''}, sort: {key: ''}});
+        context.getQuickBooksPaymentMatch = () => null;
+        context.getQuickBooksSourceLabel = () => '';
+        context.escapeHtml = value => String(value ?? '');
+        context.formatDateDisplay = value => value;
+        context.wireClickableHeaderSort = jest.fn();
+        context.updateSortArrows = jest.fn();
+        context.focusNotificationRecord = jest.fn();
+        context.renderPayments();
+        expect(context.state.paymentPage).toBe(2);
+        expect(list.innerHTML).toContain('data-notification-payment="payment-0"');
+        expect(list.innerHTML).not.toContain('data-notification-payment="payment-60"');
+        expect(context.focusNotificationRecord).toHaveBeenCalledWith('[data-notification-payment="payment-0"]');
+        expect(context.state.notificationFocusPayment).toBeNull();
+    });
+
     test('mobile card clicks toggle details without editing, including voided and credit payments', () => {
         const context = setup({});
         context.window.innerWidth = 375;
@@ -85,7 +111,7 @@ describe('payment row tenant and unit display', () => {
         const row = list.innerHTML.match(/<tr class="payment-row[\s\S]*?<\/tr>/)[0];
         const lockReason = context.getPaymentEditLockReason(context.state.payments[0]);
         const accessibility = lockReason ? ' aria-haspopup="dialog" aria-controls="paymentEditLockPopover"' : '';
-        const openingTag = `<tr class="payment-row${postingStatus === 'voided' ? ' payment-row-voided' : ''}" onclick="handlePaymentRowClick(event, 'payment-1')" tabindex="0" aria-expanded="false"${accessibility} onkeydown="handlePaymentRowKeydown(event, 'payment-1')">`;
+        const openingTag = `<tr class="payment-row${postingStatus === 'voided' ? ' payment-row-voided' : ''}" data-notification-payment="payment-1" onclick="handlePaymentRowClick(event, 'payment-1')" tabindex="0" aria-expanded="false"${accessibility} onkeydown="handlePaymentRowKeydown(event, 'payment-1')">`;
         expect(row.startsWith(openingTag)).toBe(true);
         const cells = row.slice(openingTag.length).match(/<td(?:\s[^>]*)?>[\s\S]*?<\/td>/g);
         expect(cells).toHaveLength(12);

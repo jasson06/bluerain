@@ -484,7 +484,7 @@ serverContext.app.post('/api/properties/:propertyId/maintenance-schedules', asyn
       cost: cost || 0
     });
     await schedule.save();
-    notifyManagers(serverContext, 'maintenanceSchedule', { projectId: schedule.projectId, detail: schedule.title });
+    notifyManagers(serverContext, 'maintenanceSchedule', { projectId: schedule.projectId, recordId: schedule._id, detail: schedule.title });
     let responseSchedule = schedule;
     if (schedule.status === 'in-progress') {
       const syncResult = await (0, serverContext.syncMaintenanceScheduleToEstimate)(schedule, { createIfMissing: true });

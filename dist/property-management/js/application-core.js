@@ -41,7 +41,8 @@ function ensureManagerAuthenticated() {
             const managerId = localStorage.getItem('managerId');
             const name = localStorage.getItem('managerName') || localStorage.getItem('userName');
             if (!managerId && !name) {
-                window.location.href = 'project-manager-auth.html';
+                window.location.href = new URLSearchParams(window.location.search).has('notification')
+                    ? notificationSignInUrl() : 'project-manager-auth.html';
                 return false;
             }
         }
@@ -162,7 +163,7 @@ async function openPortfolioOverview(options = {}) {
     }
 
     // Reuse tasks (including an empty result) when returning to the overview.
-    loadPortfolioTasks().catch(() => {});
+    if (!options.skipTaskPreload) loadPortfolioTasks().catch(() => {});
     try {
         // Default details view when opening overview (Leases & Move-ins)
         renderPortfolioDetails('leases');

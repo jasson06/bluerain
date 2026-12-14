@@ -554,7 +554,7 @@ function renderTenants() {
     } else {
         tenantsToShow = (state.tenants || []).filter(t => t.leaseStatus === 'terminated' || t.leaseStatus === 'expired');
     }
-    tenantsToShow = propertyRecordPage('tenantsList', tenantsToShow, renderTenants);
+    tenantsToShow = propertyRecordPage('tenantsList', tenantsToShow, renderTenants, state.notificationFocusTenant);
     if (!tenantsToShow.length) {
         tenantsList.innerHTML = `
             <div class="empty-state">
@@ -663,7 +663,7 @@ function renderTenants() {
     const tenantNotesMessages = renderTenantCardNotes(tenant._id, notesHistory);
 
     return `
-        <div class="tenant-card">
+        <div class="tenant-card" data-notification-tenant="${escapeHtml(String(tenant._id))}">
             <div class="tenant-header">
                 <div class="tenant-avatar-small">${initials}</div>
                 <h3><button type="button" class="tenant-name-button" onclick="viewTenantDetails('${tenant._id}')" title="View tenant details">${escapeHtml(tenant.name)}</button></h3>
@@ -733,6 +733,11 @@ function renderTenants() {
     `;
 
     }).join('');
+
+    if (state.notificationFocusTenant) {
+        focusNotificationRecord(`[data-notification-tenant="${state.notificationFocusTenant}"]`);
+        state.notificationFocusTenant = null;
+    }
 
     // Wire tenant notes badge clicks to open shared notes drawer
     tenantsList.querySelectorAll('.portfolio-tenant-notes-link').forEach(btn => {

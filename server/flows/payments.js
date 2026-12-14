@@ -609,7 +609,7 @@ serverContext.app.post('/api/properties/:propertyId/payments', async (req, res) 
       } finally {
         await session.endSession();
       }
-      notifyManagers(serverContext, 'paymentRecorded', { projectId: req.params.propertyId, detail: `${tenant.name || 'Tenant'}: $${Number(savedPayment.amount).toFixed(2)}` });
+      notifyManagers(serverContext, 'paymentRecorded', { projectId: req.params.propertyId, recordId: savedPayment._id, detail: `${tenant.name || 'Tenant'}: $${Number(savedPayment.amount).toFixed(2)}` });
       (0, serverContext.scheduleAutomaticQuickBooksPaymentSync)(savedPayment);
 
       return res.status(201).json({
@@ -646,7 +646,7 @@ serverContext.app.post('/api/properties/:propertyId/payments', async (req, res) 
         appliedCredit
       });
       await payment.save();
-      notifyManagers(serverContext, 'paymentRecorded', { projectId: req.params.propertyId, detail: `${tenant.name || 'Tenant'}: $${Number(payment.amount).toFixed(2)}` });
+      notifyManagers(serverContext, 'paymentRecorded', { projectId: req.params.propertyId, recordId: payment._id, detail: `${tenant.name || 'Tenant'}: $${Number(payment.amount).toFixed(2)}` });
       (0, serverContext.scheduleAutomaticQuickBooksPaymentSync)(payment);
       return res.status(201).json({ payment });
     }
@@ -706,7 +706,7 @@ serverContext.app.post('/api/properties/:propertyId/payments', async (req, res) 
     } finally {
       await session.endSession();
     }
-    notifyManagers(serverContext, 'paymentRecorded', { projectId: req.params.propertyId, detail: `${tenant.name || 'Tenant'}: $${Number(savedPayment.amount).toFixed(2)}` });
+    notifyManagers(serverContext, 'paymentRecorded', { projectId: req.params.propertyId, recordId: savedPayment._id, detail: `${tenant.name || 'Tenant'}: $${Number(savedPayment.amount).toFixed(2)}` });
     (0, serverContext.scheduleAutomaticQuickBooksPaymentSync)(savedPayment);
 
     res.status(201).json({

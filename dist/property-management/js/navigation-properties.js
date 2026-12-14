@@ -203,8 +203,9 @@ async function loadProperties() {
         state.properties = [...activeProperties, ...completedProperties, ...state.onMarketProperties];
 
         renderPropertyList();
-        const requestedProperty=new URLSearchParams(location.search).get('property')||localStorage.getItem('pmLastProperty');
-        if(requestedProperty&&state.properties.some(property=>String(property._id)===String(requestedProperty))){await selectProperty(String(requestedProperty),{history:false,silentLoader:true});}
+        const locationParams=new URLSearchParams(location.search);
+        const requestedProperty=locationParams.get('property')||localStorage.getItem('pmLastProperty');
+        if(requestedProperty&&state.properties.some(property=>String(property._id)===String(requestedProperty))){await selectProperty(String(requestedProperty),{history:false,silentLoader:true,skipNotificationPreloads:locationParams.has('notification')});}
 
         // Do not auto-select a property; default landing is portfolio overview
     } catch (error) {
@@ -337,10 +338,11 @@ function navigateWorkspaceTab(tabId,options={}){
     document.querySelectorAll('#propertyDashboard .tabs .tab-btn[data-tab]').forEach(button => button.classList.toggle('active',button.getAttribute('data-tab')===tabId));
     state.currentTab=tabId;
     showTabContent(tabId);
-    loadTabContent(tabId);
+    const loading = loadTabContent(tabId);
     localStorage.setItem(`pmLastSection:${state.currentProperty?._id||'none'}`,tabId);
     if(options.history!==false)updateWorkspaceUrl(tabId);
     renderWorkspaceSidebar();
+    return loading;
 }
 
 function navigateWorkspacePanel(panelId,options={}){state.sidebarPanel=panelId;navigateWorkspaceTab('propertyOverview',{history:false});state.sidebarPanel=panelId;if(options.history!==false)updateWorkspaceUrl('propertyOverview',panelId);renderWorkspaceSidebar();setTimeout(()=>document.getElementById(panelId)?.closest('.property-panel')?.scrollIntoView({behavior:'smooth',block:'center'}),150)}
@@ -481,9 +483,11 @@ async function selectProperty(propertyId, options = {}) {
         // Defer non-critical tab data to idle time
         runWhenIdle(() => loadDocuments(propertyId).catch(() => {}));
         runWhenIdle(() => loadAnnouncements(propertyId).catch(() => {}));
-        runWhenIdle(() => loadPayments(propertyId).catch(() => {}));
-        runWhenIdle(() => loadMaintenanceRequests(propertyId).catch(() => {}));
-        runWhenIdle(() => loadMaintenanceSchedules(propertyId).catch(() => {}));
+        if (!options.skipNotificationPreloads) {
+            runWhenIdle(() => loadPayments(propertyId).catch(() => {}));
+            runWhenIdle(() => loadMaintenanceRequests(propertyId).catch(() => {}));
+            runWhenIdle(() => loadMaintenanceSchedules(propertyId).catch(() => {}));
+        }
         if (shouldRefreshApplicationsTab) {
             runWhenIdle(() => loadApplications(true).catch(() => {}));
             runWhenIdle(() => loadInvites(true).catch(() => {}));

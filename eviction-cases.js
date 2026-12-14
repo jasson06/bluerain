@@ -78,7 +78,7 @@ module.exports=function installEvictionCases({app,mongoose,Tenant,Project,Expens
     const created=await Case.create({managerId:null,tenantId:tenant._id,projectId:tenant.projectId,reason:text('reason'),owner:text('owner'),county:text('county'),precinct:text('precinct'),
       snapshot:{tenantName:tenant.name,propertyName:property.name,address:property.address,unitId:tenant.unitId,leaseStart:tenant.leaseStart,leaseEnd:tenant.leaseEnd,leaseType:tenant.leaseType,baseRent:tenant.baseRent,createdAt:new Date()},
       audit:[audit(req,'Case opened',{reason:text('reason')})]});
-    notifyManagers({Manager,Project,transporter},'evictionStarted',{projectId:tenant.projectId,detail:tenant.name});
+    notifyManagers({Manager,Project,transporter},'evictionStarted',{projectId:tenant.projectId,recordId:created._id,detail:tenant.name});
     res.status(201).json(created);
   }));
   app.get('/api/eviction-cases/:id',...auth,wrap(async(req,res)=>res.json(await find(req))));

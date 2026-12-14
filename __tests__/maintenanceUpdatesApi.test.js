@@ -103,7 +103,7 @@ test.each(['manager', 'tenant', 'system'])('managers can edit %s updates without
         expect(result.body.workflowStage).toBe('completed');
         expect(result.body.status).toBe('completed');
         expect(result.body.completedAt).toBeTruthy();
-        expect(notifyManagers).toHaveBeenCalledWith(context, 'maintenanceCompleted', { projectId: maintenance.projectId, detail: maintenance.title });
+        expect(notifyManagers).toHaveBeenCalledWith(context, 'maintenanceCompleted', { projectId: maintenance.projectId, recordId: maintenance._id, detail: maintenance.title });
         expect(context.syncMaintenanceRequestToEstimate).toHaveBeenCalledWith(maintenance);
         await expect(maintenance.validate()).resolves.toBeUndefined();
         const unchanged = await request(app)[method](base.replace(/\/messages$/, ''))

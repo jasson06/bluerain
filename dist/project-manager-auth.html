@@ -323,6 +323,16 @@
     }
   }
 
+  function managerSignInDestination() {
+    const returnTo = new URLSearchParams(window.location.search).get('returnTo');
+    if (!returnTo) return '/home.html';
+    try {
+      const target = new URL(returnTo, window.location.origin);
+      if (target.origin === window.location.origin && target.pathname === '/property-management.html' && target.searchParams.has('notification')) return target.pathname + target.search;
+    } catch (error) { console.error('Invalid sign-in return destination:', error); }
+    return '/home.html';
+  }
+
   async function handleManagerSignIn() {
     const email = document.getElementById('signin-email').value.trim();
     const password = document.getElementById('signin-password').value.trim();
@@ -345,7 +355,7 @@
         localStorage.setItem('managerId', data.managerId); // Save manager ID
         showToast('Project Manager sign-in successful! Redirecting...', 'success');
         setTimeout(() => {
-          window.location.href = '/home.html';
+          window.location.href = managerSignInDestination();
         }, 1200);
       } else {
         showToast(data.message || 'Sign-in failed!', 'error');

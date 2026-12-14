@@ -5371,6 +5371,12 @@ tr[data-maint-id][data-editing="true"] {
     box-shadow: 0 0 0 2px #2563eb, 0 4px 12px rgba(37,99,235,0.35) !important;
 }
 
+.notification-record-highlight {
+    outline: 3px solid #1687b1;
+    outline-offset: 3px;
+    box-shadow: 0 0 0 6px rgba(22,135,177,.18) !important;
+}
+
 @keyframes maintenanceHighlightPulse {
     0% { background-color: #eff6ff; }
     50% { background-color: #dbeafe; }

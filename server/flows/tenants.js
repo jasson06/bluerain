@@ -70,7 +70,7 @@ serverContext.app.post('/api/properties/:propertyId/tenants', async (req, res) =
       leaseHistory: []
     });
     await tenant.save();
-    notifyManagers(serverContext, 'tenantAdded', { projectId: tenant.projectId, detail: tenant.name });
+    notifyManagers(serverContext, 'tenantAdded', { projectId: tenant.projectId, recordId: tenant._id, detail: tenant.name });
 
     // Update unit's tenant reference if unitId is provided
     if (req.body.unitId) {

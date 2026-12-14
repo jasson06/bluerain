@@ -194,7 +194,7 @@ serverContext.app.post('/api/portfolio-tasks', async (req, res) => {
       pinned: !!pinned
     });
     await task.save();
-    notifyManagers(serverContext, 'taskAdded', { projectId: task.projectId, detail: task.title });
+    notifyManagers(serverContext, 'taskAdded', { projectId: task.projectId, recordId: task._id, taskType: 'portfolio-task', detail: task.title });
     return res.status(201).json({ task });
   } catch (err) {
     console.error('Error creating portfolio task:', err.message || err);
@@ -310,7 +310,7 @@ serverContext.app.post('/api/tasks', async (req, res) => {
 
     // Save task to database
     await newTask.save();
-    notifyManagers(serverContext, 'taskAdded', { projectId, detail: title });
+    notifyManagers(serverContext, 'taskAdded', { projectId, recordId: newTask._id, taskType: 'project-task', detail: title });
 
         // ✅ Log the new task creation in daily logs
     await (0, serverContext.logDailyUpdate)(projectId, `New task "${title}" was created.`);

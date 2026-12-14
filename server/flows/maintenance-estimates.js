@@ -181,7 +181,7 @@ async function syncMaintenanceRequestFromEstimateItem(estimate, item) {
 
   await request.save();
   if (previousStatus !== 'completed' && request.status === 'completed') {
-    notifyManagers(serverContext, 'maintenanceCompleted', { projectId: request.projectId, detail: request.title });
+    notifyManagers(serverContext, 'maintenanceCompleted', { projectId: request.projectId, recordId: request._id, detail: request.title });
   }
   await (0, serverContext.syncVendorAssignedEstimateItem)(estimate, item, request.assignedVendor);
   return request;
@@ -344,7 +344,7 @@ async function syncMaintenanceScheduleToEstimate(schedule, options = {}) {
       await schedule.save();
     }
     if (itemCreated) {
-      notifyManagers(serverContext, 'maintenanceOccurrence', { projectId: schedule.projectId, detail: schedule.title });
+      notifyManagers(serverContext, 'maintenanceOccurrence', { projectId: schedule.projectId, recordId: schedule._id, detail: schedule.title });
     }
     await (0, serverContext.syncVendorAssignedEstimateItem)(savedEstimate, savedItem, schedule.assignedVendor);
   }

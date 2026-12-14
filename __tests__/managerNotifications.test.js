@@ -25,23 +25,56 @@ test('only opted-in managers receive separate emails with the property and event
     Project: { findById: jest.fn(() => query({ name: 'North property' })) },
     transporter: { sendMail: jest.fn().mockResolvedValue({}) }
   };
-  notifyManagers(context, 'maintenanceCompleted', { projectId: 'property-id', detail: 'Repair' });
+  notifyManagers(context, 'maintenanceCompleted', { projectId: 'property-id', recordId: 'request-id', detail: 'Repair <leak>' });
   await flush();
   expect(context.Manager.find).toHaveBeenCalledWith({ 'notificationSettings.maintenanceCompleted': true });
   expect(context.transporter.sendMail).toHaveBeenCalledTimes(2);
   expect(context.transporter.sendMail.mock.calls.map(([mail]) => mail.to)).toEqual(['one@example.test', 'two@example.test']);
   expect(context.transporter.sendMail.mock.calls[0][0]).toMatchObject({
-    subject: 'BESF notification: Maintenance request completed',
-    text: expect.stringContaining('Property: North property\nDetails: Repair')
+    subject: 'BlueRain notification: Maintenance request completed',
+    text: expect.stringContaining('Property: North property\nDetails: Repair <leak>')
   });
+  const mail = context.transporter.sendMail.mock.calls[0][0];
+  const link = new URL(mail.text.match(/View in BlueRain: (.+)/)[1]);
+  expect(link.origin).toBe('https://bluerainrealestate.com');
+  expect(link.pathname).toBe('/property-management.html');
+  expect(Object.fromEntries(link.searchParams)).toEqual({ notification: 'maintenance', record: 'request-id', property: 'property-id', section: 'maintenance' });
+  expect(mail.html).toContain('Repair &lt;leak&gt;');
+  expect(mail.html).not.toContain('Repair <leak>');
+  expect(mail.html).toContain('View in BlueRain');
 });
 
 test('no email or property lookup occurs when nobody opted in', async () => {
   const context = { Manager: { find: jest.fn(() => query([])) }, Project: { findById: jest.fn() }, transporter: { sendMail: jest.fn() } };
-  notifyManagers(context, 'taskAdded', { detail: 'Task' });
+  notifyManagers(context, 'taskAdded', { recordId: 'task-id', taskType: 'portfolio-task', detail: 'Task' });
   await flush();
   expect(context.Project.findById).not.toHaveBeenCalled();
   expect(context.transporter.sendMail).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['taskAdded', 'portfolio-task', 'portfolio-task', null],
+  ['taskAdded', 'project-task', 'project-task', null],
+  ['maintenanceRequest', null, 'maintenance', 'maintenance'],
+  ['maintenanceCompleted', null, 'maintenance', 'maintenance'],
+  ['maintenanceSchedule', null, 'schedule', 'maintenance'],
+  ['maintenanceOccurrence', null, 'schedule', 'maintenance'],
+  ['tenantAdded', null, 'tenant', 'tenants'],
+  ['evictionStarted', null, 'eviction', 'evictions'],
+  ['paymentRecorded', null, 'payment', 'payments']
+])('email for %s links to its %s record', async (event, taskType, target, section) => {
+  const context = {
+    Manager: { find: () => query([{ _id: 'one', email: 'one@example.test' }]) },
+    Project: { findById: () => query({ name: 'Property' }) },
+    transporter: { sendMail: jest.fn().mockResolvedValue({}) }
+  };
+  notifyManagers(context, event, { projectId: 'property-id', recordId: 'record-id', taskType, detail: 'Details' });
+  await flush();
+  const link = new URL(context.transporter.sendMail.mock.calls[0][0].text.match(/View in BlueRain: (.+)/)[1]);
+  expect(link.searchParams.get('notification')).toBe(target);
+  expect(link.searchParams.get('record')).toBe('record-id');
+  expect(link.searchParams.get('section')).toBe(section);
+  expect(link.searchParams.get('property')).toBe(section ? 'property-id' : null);
 });
 
 test('a failed delivery is logged without preventing other recipients from receiving their email', async () => {
@@ -51,7 +84,7 @@ test('a failed delivery is logged without preventing other recipients from recei
     transporter: { sendMail: jest.fn().mockRejectedValueOnce(new Error('SMTP failed')).mockResolvedValueOnce({}) }
   };
   try {
-    notifyManagers(context, 'taskAdded', { detail: 'Task' });
+    notifyManagers(context, 'taskAdded', { recordId: 'task-id', taskType: 'portfolio-task', detail: 'Task' });
     await flush();
     expect(context.transporter.sendMail).toHaveBeenCalledTimes(2);
     expect(error).toHaveBeenCalledWith(expect.stringContaining('manager one'), expect.any(Error));

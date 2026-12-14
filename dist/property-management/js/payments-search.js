@@ -652,6 +652,8 @@ function renderPayments() {
     if (sort.key) filtered.sort(sortCmp);
     else filtered.sort((a, b) => new Date(b.dateValue || 0) - new Date(a.dateValue || 0));
     state.paymentPageSize=Number(state.paymentPageSize)||50;state.paymentPage=Number(state.paymentPage)||1;
+    const notificationIndex = state.notificationFocusPayment ? filtered.findIndex(row => String(row.localPayment?._id) === state.notificationFocusPayment) : -1;
+    if (notificationIndex >= 0) state.paymentPage = Math.floor(notificationIndex / state.paymentPageSize) + 1;
     const totalPages=Math.max(1,Math.ceil(filtered.length/state.paymentPageSize));state.paymentPage=Math.min(state.paymentPage,totalPages);
     const pageStart=(state.paymentPage-1)*state.paymentPageSize,pageRows=filtered.slice(pageStart,pageStart+state.paymentPageSize);
     const quickBooksStatusMessage = state.quickBooksPaymentsError
@@ -703,7 +705,7 @@ function renderPayments() {
                     const editLockReason = getPaymentEditLockReason(payment);
                     const isPersistedMatch = payment.quickBooks?.syncStatus === 'synced' && payment.quickBooks?.entityId;
                     return `
-                        <tr class="payment-row${isVoided?' payment-row-voided':''}" onclick="handlePaymentRowClick(event, '${payment._id}')" tabindex="0" aria-expanded="false"${editLockReason?' aria-haspopup="dialog" aria-controls="paymentEditLockPopover"':''} onkeydown="handlePaymentRowKeydown(event, '${payment._id}')">
+                        <tr class="payment-row${isVoided?' payment-row-voided':''}" data-notification-payment="${escapeHtml(String(payment._id))}" onclick="handlePaymentRowClick(event, '${payment._id}')" tabindex="0" aria-expanded="false"${editLockReason?' aria-haspopup="dialog" aria-controls="paymentEditLockPopover"':''} onkeydown="handlePaymentRowKeydown(event, '${payment._id}')">
                             <td>${row.tenantName ? `<button class=\"link-button\" title=\"View balance sheet\" onclick=\"event.stopPropagation();openTenantBalanceModal('${payment.tenantId}')\">${escapeHtml(row.tenantName)}</button>` : 'N/A'}</td>
                             <td>${escapeHtml(row.unitText || 'N/A')}</td>
                             <td data-label="Type">${escapeHtml(row.typeText || '')}</td>
@@ -754,6 +756,10 @@ function renderPayments() {
     <div class="payment-record-pagination" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="task-meta">Showing ${filtered.length?`${pageStart+1}–${Math.min(pageStart+pageRows.length,filtered.length)}`:'0'} of ${filtered.length}</span><div style="display:flex;align-items:center;gap:8px"><label class="task-meta">Rows <select class="pm-page-size" aria-label="Rows per page" onchange="setPaymentPageSize(this.value)" style="padding:5px;border:1px solid #cbd5e1;border-radius:7px"><option value="25" ${state.paymentPageSize===25?'selected':''}>25</option><option value="50" ${state.paymentPageSize===50?'selected':''}>50</option><option value="100" ${state.paymentPageSize===100?'selected':''}>100</option></select></label><button class="btn-secondary" onclick="changePaymentPage(-1)" ${state.paymentPage<=1?'disabled':''}><i class="fas fa-chevron-left"></i></button><span class="task-meta">Page ${state.paymentPage} of ${totalPages}</span><button class="btn-secondary" onclick="changePaymentPage(1)" ${state.paymentPage>=totalPages?'disabled':''}><i class="fas fa-chevron-right"></i></button></div></div>
     `;
     schedulePaymentConnectionNoticeDismissal(paymentsList);
+    if (state.notificationFocusPayment) {
+        focusNotificationRecord(`[data-notification-payment="${state.notificationFocusPayment}"]`);
+        state.notificationFocusPayment = null;
+    }
     // Wire clickable header sort and update arrows
     wireClickableHeaderSort();
     updateSortArrows();

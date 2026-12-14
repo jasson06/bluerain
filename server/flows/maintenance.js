@@ -263,7 +263,7 @@ serverContext.app.post('/api/properties/:propertyId/maintenance', serverContext.
       (0, serverContext.appendMaintenanceSystemUpdate)(request, `Scheduled for ${(0, serverContext.formatMaintenanceTimelineDate)(scheduledFor)}.`);
     }
     await request.save();
-    notifyManagers(serverContext, 'maintenanceRequest', { projectId: request.projectId, detail: request.title });
+    notifyManagers(serverContext, 'maintenanceRequest', { projectId: request.projectId, recordId: request._id, detail: request.title });
     await (0, serverContext.syncMaintenanceRequestToEstimate)(request);
     res.status(201).json(await withMaintenanceInvoices(serverContext.Invoice, request));
   } catch (error) {
@@ -314,7 +314,7 @@ serverContext.app.patch('/api/properties/:propertyId/maintenance/:requestId', se
     if (request.status !== 'completed') request.completedAt = null;
     await request.save();
     if (previousStatus !== 'completed' && request.status === 'completed') {
-      notifyManagers(serverContext, 'maintenanceCompleted', { projectId: request.projectId, detail: request.title });
+      notifyManagers(serverContext, 'maintenanceCompleted', { projectId: request.projectId, recordId: request._id, detail: request.title });
     }
     await (0, serverContext.syncMaintenanceRequestToEstimate)(request);
     res.json(await withMaintenanceInvoices(serverContext.Invoice, request));
@@ -531,7 +531,7 @@ serverContext.app.put('/api/properties/:propertyId/maintenance/:requestId', serv
 
     await request.save();
     if (previousStatus !== 'completed' && request.status === 'completed') {
-      notifyManagers(serverContext, 'maintenanceCompleted', { projectId: request.projectId, detail: request.title });
+      notifyManagers(serverContext, 'maintenanceCompleted', { projectId: request.projectId, recordId: request._id, detail: request.title });
     }
     await (0, serverContext.syncMaintenanceRequestToEstimate)(request);
     res.json(await withMaintenanceInvoices(serverContext.Invoice, request));

@@ -88,6 +88,10 @@ const CACHE_TTL_MS = Infinity;
 // Initialize application
 document.addEventListener('DOMContentLoaded', async () => {
     if (!ensureManagerAuthenticated()) return;
+    let notificationTarget, invalidNotification = false;
+    try { notificationTarget = notificationTargetFromUrl(); }
+    catch (error) { invalidNotification = true; showNotification(error.message, 'error'); }
+    if (notificationTarget && !(await ensureNotificationSession())) return;
     initializeEventListeners();
     initializeTabs();
     initializeApplicationsSubtabs();
@@ -112,12 +116,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     const initialPropertyFromUrl = new URLSearchParams(window.location.search).get('property');
-    if (!initialPropertyFromUrl) {
+    if (!initialPropertyFromUrl || ((notificationTarget || invalidNotification) && !state.currentProperty)) {
         if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
         if (typeof restorePortfolioUrlState === 'function') restorePortfolioUrlState();
         state.portfolioWorkspaceMode = state.portfolioWorkspaceMode || 'properties';
-        await openPortfolioOverview({ preserveOverview: true });
+        await openPortfolioOverview({ preserveOverview: !notificationTarget, skipTaskPreload: notificationTarget?.type === 'portfolio-task' });
     }
+    if (notificationTarget) await openNotificationTarget(notificationTarget);
 
     // Keep first load focused on the active portfolio page. Other datasets load
     // when their toolbar or portfolio workspace is opened.

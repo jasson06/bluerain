@@ -37,6 +37,10 @@ reminder emails are separate from these settings.
 Delivery uses the existing `SMTP_HOST`, `SMTP_PORT`, `EMAIL_USER` and `EMAIL_PASS`
 configuration. Notification failures are logged and do not roll back the underlying
 operation; delivery is best-effort and is not retried.
+Notification links default to `https://bluerainrealestate.com`; set
+`MANAGER_NOTIFICATION_BASE_URL` when deploying the app at another public origin.
+Links require a manager sign-in and open the relevant record. Project tasks open
+a task preview with a link to the project task; recurring work opens its schedule.
 
 ## Website photo galleries
 

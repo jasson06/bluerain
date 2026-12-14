@@ -104,14 +104,14 @@
 <div id="managerNotificationsPanel" role="tabpanel" aria-labelledby="managerNotificationsTab" hidden>
 <form id="managerNotificationsForm"><h3>Email notifications</h3><p>Receive an email at your account address for selected events across the portfolio. Notifications are off until you enable them.</p>
 <fieldset id="managerNotificationChoices" disabled><legend>Notify me when</legend>
-<label><input type="checkbox" name="taskAdded"> A task is added</label>
-<label><input type="checkbox" name="maintenanceRequest"> A maintenance request is created</label>
-<label><input type="checkbox" name="maintenanceCompleted"> A maintenance request is completed</label>
-<label><input type="checkbox" name="maintenanceSchedule"> A recurring maintenance schedule is created</label>
-<label><input type="checkbox" name="maintenanceOccurrence"> Recurring maintenance work is created</label>
-<label><input type="checkbox" name="tenantAdded"> A tenant is added</label>
-<label><input type="checkbox" name="evictionStarted"> An eviction case is started</label>
-<label><input type="checkbox" name="paymentRecorded"> A payment is recorded in the app</label>
+<label><span>A task is added</span><span class="manager-notification-switch"><input type="checkbox" role="switch" name="taskAdded"><span class="manager-notification-track" aria-hidden="true"></span></span></label>
+<label><span>A maintenance request is created</span><span class="manager-notification-switch"><input type="checkbox" role="switch" name="maintenanceRequest"><span class="manager-notification-track" aria-hidden="true"></span></span></label>
+<label><span>A maintenance request is completed</span><span class="manager-notification-switch"><input type="checkbox" role="switch" name="maintenanceCompleted"><span class="manager-notification-track" aria-hidden="true"></span></span></label>
+<label><span>A recurring maintenance schedule is created</span><span class="manager-notification-switch"><input type="checkbox" role="switch" name="maintenanceSchedule"><span class="manager-notification-track" aria-hidden="true"></span></span></label>
+<label><span>Recurring maintenance work is created</span><span class="manager-notification-switch"><input type="checkbox" role="switch" name="maintenanceOccurrence"><span class="manager-notification-track" aria-hidden="true"></span></span></label>
+<label><span>A tenant is added</span><span class="manager-notification-switch"><input type="checkbox" role="switch" name="tenantAdded"><span class="manager-notification-track" aria-hidden="true"></span></span></label>
+<label><span>An eviction case is started</span><span class="manager-notification-switch"><input type="checkbox" role="switch" name="evictionStarted"><span class="manager-notification-track" aria-hidden="true"></span></span></label>
+<label><span>A payment is recorded in the app</span><span class="manager-notification-switch"><input type="checkbox" role="switch" name="paymentRecorded"><span class="manager-notification-track" aria-hidden="true"></span></span></label>
 </fieldset><p id="managerNotificationsMessage" role="status" aria-live="polite"></p><button type="button" id="managerNotificationsRetry" hidden>Retry loading</button><div class="manager-profile-actions"><button type="submit" id="managerNotificationsSave" disabled>Save notifications</button></div></form></div>
 <div id="managerSecurityPanel" role="tabpanel" aria-labelledby="managerSecurityTab" hidden><form id="managerPasswordForm"><h3>Change password</h3><p>After saving, sign in again with your new password.</p><input type="text" name="username" autocomplete="username" value="" hidden aria-hidden="true" tabindex="-1"><label>Current password<input type="password" id="managerCurrentPassword" name="currentPassword" autocomplete="current-password" required></label><label>New password<input type="password" name="newPassword" autocomplete="new-password" minlength="8" required aria-describedby="managerPasswordHint"></label><small id="managerPasswordHint">At least 8 characters.</small><label>Confirm new password<input type="password" name="confirmPassword" autocomplete="new-password" minlength="8" required></label><p id="managerPasswordError" role="alert"></p><div class="manager-profile-actions"><button type="submit" id="managerPasswordSave">Change password</button></div></form></div>
 </section>
@@ -1692,6 +1692,7 @@
     <script src="./property-management/js/portfolio-tasks-mobile.js"></script>
     <script src="./property-management/js/portfolio-details.js?v=20261115-drawer-filter-scope"></script>
     <script src="./property-management/js/application-ui.js"></script>
+    <script src="./property-management/js/notification-links.js"></script>
     <script src="./property-management/js/property-management.js?v=20261212-property-photos"></script>
 <script src="./property-management/js/portfolio-pagination.js?v=20261213-graphics-loading"></script>
 

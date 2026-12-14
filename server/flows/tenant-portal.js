@@ -387,7 +387,7 @@ serverContext.app.post('/api/tenant-portal/maintenance', serverContext.authTenan
       }]
     });
 
-    notifyManagers(serverContext, 'maintenanceRequest', { projectId: request.projectId, detail: request.title });
+    notifyManagers(serverContext, 'maintenanceRequest', { projectId: request.projectId, recordId: request._id, detail: request.title });
     await (0, serverContext.syncMaintenanceRequestToEstimate)(request);
 
     res.status(201).json({ message: 'Maintenance request submitted', request });
