@@ -4295,7 +4295,7 @@ async function assignSingleLineItemToVendor(card, vendorId) {
     if (!vendorIsInvited) {
       const inviteResponse = await fetch('/api/invite', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(localStorage.getItem('token') ? { Authorization: `Bearer ${localStorage.getItem('token')}` } : {}) },
         body: JSON.stringify({ emails: [vendor.email || ''], role: 'vendor', projectId })
       });
       if (!inviteResponse.ok) throw new Error('Failed to invite vendor to this project.');
@@ -4381,7 +4381,7 @@ async function assignItemsToVendor() {
       showToast("Inviting vendor to project...");
       const inviteRes = await fetch("/api/invite", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(localStorage.getItem('token') ? { Authorization: `Bearer ${localStorage.getItem('token')}` } : {}) },
         body: JSON.stringify({
           emails: [window.vendorMap[vendorId]?.email || ""],
           role: "vendor",

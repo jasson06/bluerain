@@ -7,31 +7,46 @@ module.exports = function createFlow(serverContext) {
 
 const receiptInbox = createReceiptInbox(serverContext);
 
+function escapeInvitationText(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+}
+
+function invitationDescription(role, context) {
+  const inviter = context.managerName ? escapeInvitationText(context.managerName) : 'Your project team';
+  const project = context.projectName ? ` for <strong>${escapeInvitationText(context.projectName)}</strong>` : '';
+  const roleName = role === 'vendor' ? 'subcontractor' : 'project manager';
+  return `${inviter} invited you to BlueRain as a ${roleName}${project}.`;
+}
+
 // 📩 Send Email for Existing Users
-async function sendExistingUserEmail(email, role, projectId) {
+async function sendExistingUserEmail(email, role, projectId, context = {}) {
   const signInURL =
     role === "project-manager"
       ? `${process.env.BASE_URL}/project-manager-auth.html`
       : `${process.env.BASE_URL}/sign-inpage.html`;
 
   const mailOptions = {
-    from: `"BESF Team" <${process.env.EMAIL_USER}>`,
+    from: `"BlueRain Team" <${process.env.EMAIL_USER}>`,
     to: email,
     subject: "Project Assignment Notification",
     html: `
       <h3>You've Been Invited</h3>
       <p>Hello,</p>
-      <p>You have been invited as a <strong>${role}</strong>${
-        projectId ? ` for project <strong>${projectId}</strong>` : ""
-      }.</p>
+      <p>${invitationDescription(role, context)}</p>
       <p>You can sign in to access your dashboard:</p>
       <a href="${signInURL}" style="padding: 10px 20px; background: #007bff; color: white; text-decoration: none; border-radius: 5px;">Sign In</a>
-      <p>Best Regards,<br/><strong>BESF Team</strong></p>
+      <p>Best Regards,<br/><strong>BlueRain Team</strong></p>
     `
   };
 
   try {
     const info = await serverContext.transporter.sendMail(mailOptions);
+    if (info.rejected?.length) {
+      console.error(`Notification email rejected for ${email}.`);
+      return false;
+    }
     console.log(`✅ Notification email sent to ${email} (existing user). ID: ${info.messageId}`);
     return true;
   } catch (error) {
@@ -41,7 +56,7 @@ async function sendExistingUserEmail(email, role, projectId) {
 }
 
 // 📩 Send Invitation Email for New Users
-async function sendNewUserInviteEmail(email, role, projectId, token) {
+async function sendNewUserInviteEmail(email, role, projectId, token, context = {}) {
   const activationURL = `${process.env.BASE_URL}/sign-inpage.html?email=${encodeURIComponent(
     email
   )}&role=${encodeURIComponent(role)}&token=${encodeURIComponent(token)}${
@@ -49,24 +64,26 @@ async function sendNewUserInviteEmail(email, role, projectId, token) {
   }`;
 
   const mailOptions = {
-    from: `"BESF Team" <${process.env.EMAIL_USER}>`,
+    from: `"BlueRain Team" <${process.env.EMAIL_USER}>`,
     to: email,
-    subject: "You're Invited to Join BESF",
+    subject: "You're invited to join BlueRain",
     html: `
-      <h3>Welcome to BESF</h3>
+      <h3>Welcome to BlueRain</h3>
       <p>Hello,</p>
-      <p>You have been invited as a <strong>${role}</strong>${
-        projectId ? ` for project <strong>${projectId}</strong>` : ""
-      }.</p>
-      <p>Click the button below to activate your account:</p>
+      <p>${invitationDescription(role, context)}</p>
+      <p>Activate your account to view your assignments and get started.</p>
       <a href="${activationURL}" style="padding: 10px 20px; background: #28a745; color: white; text-decoration: none; border-radius: 5px;">Activate Account</a>
       <p>If you didn’t request this, please ignore the email.</p>
-      <p>Best Regards,<br/><strong>BESF Team</strong></p>
+      <p>Best Regards,<br/><strong>BlueRain Team</strong></p>
     `
   };
 
   try {
     const info = await serverContext.transporter.sendMail(mailOptions);
+    if (info.rejected?.length) {
+      console.error(`Invitation email rejected for ${email}.`);
+      return false;
+    }
     console.log(`✅ Invitation email sent to new user ${email}. ID: ${info.messageId}`);
     return true;
   } catch (error) {

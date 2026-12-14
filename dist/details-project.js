@@ -556,14 +556,17 @@ async function sendInvite() {
   try {
     const response = await fetch("/api/invite", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(localStorage.getItem('token') ? { Authorization: `Bearer ${localStorage.getItem('token')}` } : {}) },
       body: JSON.stringify({ emails, role, projectId }),
     });
 
     const result = await response.json();
 
     if (!response.ok) {
-      throw new Error(result.message || "Failed to send invites.");
+      const outcomes = (result.invitedUsers || []).map(user => `${user.email}: ${user.status}`).join(", ");
+      const failed = (result.invitedUsers || []).filter(user => user.status === 'delivery-failed');
+      if (failed.length) document.getElementById("invite-email").value = failed.map(user => user.email).join(", ");
+      throw new Error([result.message || "Failed to send invites.", outcomes].filter(Boolean).join(" "));
     }
 
     const message = result.invitedUsers

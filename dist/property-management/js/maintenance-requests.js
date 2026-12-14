@@ -935,7 +935,7 @@ async function ensureVendorInvitedToProject(vendorId, projectId) {
 
     const inviteResponse = await fetch('/api/invite', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(localStorage.getItem('token') ? { Authorization: `Bearer ${localStorage.getItem('token')}` } : {}) },
         body: JSON.stringify({
             emails: [vendorDetails?.email || vendorFallback?.email || ''],
             role: 'vendor',

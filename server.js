@@ -935,7 +935,7 @@ qualityControl: {
 // Additional domain schemas
 const vendorSchema = new mongoose.Schema({
   name: { type: String, required: false, trim: true },  // Name is now optional
-  email: { type: String, required: false, trim: true },
+  email: { type: String, required: false, trim: true, lowercase: true },
   phone: { type: String, trim: true },
   password: { type: String, required: false },  // Password is now optional
 

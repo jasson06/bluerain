@@ -1722,6 +1722,8 @@ const vendorSearch = document.getElementById("vendorSearch");
 const addVendorPanel = document.getElementById("addVendorPanel");
 const toggleAddVendor = document.getElementById("toggleAddVendor");
 const vendorFormSubmit = document.getElementById('vendorFormSubmit');
+const vendorFormInvite = document.getElementById('vendorFormInvite');
+const vendorOnboardingFeedback = document.getElementById('vendorOnboardingFeedback');
 const vendorFormCancel = document.getElementById('vendorFormCancel');
 const vendorDetailsModal = document.getElementById('vendorDetailsModal');
 const vendorDetailsBackdrop = document.getElementById('vendorDetailsBackdrop');
@@ -2367,7 +2369,7 @@ function openSubcontractorsModal() {
   subcontractorsSection.style.display = 'block';
   // Show modern loading spinner in vendor table while loading
   if (vendorTableBody) {
-    vendorTableBody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:32px 0;">
+    vendorTableBody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:32px 0;">
       <div style="display:inline-flex;align-items:center;justify-content:center;gap:16px;">
         <div style="width:38px;height:38px;border:5px solid #e5e7eb;border-top:5px solid #3b82f6;border-radius:50%;animation:spin 0.8s linear infinite;"></div>
         <span style="font-size:1.1em;color:#3b82f6;font-weight:500;">Loading vendors...</span>
@@ -2459,6 +2461,26 @@ async function fetchVendors() {
       };
       statusTd.appendChild(statusSelect);
 
+      const accountTd = document.createElement('td');
+      const accountStatus = document.createElement('span');
+      const accountActivated = vendor.isActive || (vendor.status === 'active' && !!vendor.password);
+      accountStatus.className = `vendor-account-status ${accountActivated ? 'is-activated' : vendor.isInvited ? 'is-invited' : 'is-not-invited'}`;
+      accountStatus.textContent = accountActivated ? 'Account activated' : vendor.isInvited ? 'Invitation sent' : 'Not invited';
+      accountTd.appendChild(accountStatus);
+      if (!accountActivated) {
+        const inviteButton = document.createElement('button');
+        inviteButton.type = 'button';
+        inviteButton.className = 'vendor-account-action';
+        inviteButton.textContent = vendor.isInvited ? 'Resend invitation' : 'Send invitation';
+        inviteButton.addEventListener('keydown', event => event.stopPropagation());
+        inviteButton.addEventListener('click', async event => {
+          event.stopPropagation();
+          inviteButton.disabled = true;
+          try { await inviteVendor(vendor._id); } finally { inviteButton.disabled = false; }
+        });
+        accountTd.appendChild(inviteButton);
+      }
+
       const emailTd = document.createElement('td');
       emailTd.textContent = vendor.email || '';
 
@@ -2543,6 +2565,7 @@ async function fetchVendors() {
       tr.appendChild(nameTd);
       tr.appendChild(titleTd);
       tr.appendChild(statusTd);
+      tr.appendChild(accountTd);
       tr.appendChild(emailTd);
       tr.appendChild(phoneTd);
       tr.appendChild(w9Td);
@@ -2571,6 +2594,7 @@ async function fetchVendors() {
     }
   } catch (err) {
     console.error("Error fetching vendors:", err);
+    showVendorOnboardingFeedback('Unable to load subcontractors. Please refresh the page and try again.', true);
   }
 }
 
@@ -2615,17 +2639,44 @@ function applyStatusSelectStyle(select) {
   }
 }
 
+function showVendorOnboardingFeedback(message, isError = false) {
+  if (!vendorOnboardingFeedback) return;
+  vendorOnboardingFeedback.textContent = message;
+  vendorOnboardingFeedback.classList.toggle('is-error', isError);
+  vendorOnboardingFeedback.hidden = false;
+}
+
+async function sendVendorInvitation(email) {
+  const token = localStorage.getItem('token');
+  const res = await fetch('/api/invite', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ emails: [email], role: 'vendor', projectId: null })
+  });
+  const json = await res.json();
+  if (!res.ok || !json.success) throw new Error(json.message || 'Failed to send invitation.');
+  return json;
+}
+
 // Handle form submission to add vendor
 addVendorForm.addEventListener('submit', async (e) => {
   e.preventDefault();
 
+  const shouldInvite = !vendorEditId && e.submitter?.value === 'invite';
   const vendorPayload = {
-    name: document.getElementById("vendorName").value,
-    title: document.getElementById("vendorTitle").value,
-    email: document.getElementById("vendorEmail").value,
-    phone: document.getElementById("vendorPhone").value,
+    name: document.getElementById("vendorName").value.trim(),
+    title: document.getElementById("vendorTitle").value.trim(),
+    email: document.getElementById("vendorEmail").value.trim(),
+    phone: document.getElementById("vendorPhone").value.trim(),
     status: (document.getElementById("vendorStatus")?.value || 'inactive')
   };
+  if (shouldInvite && !vendorPayload.email) {
+    showVendorOnboardingFeedback('Enter an email address to send an invitation, or save without inviting.', true);
+    document.getElementById('vendorEmail').focus();
+    return;
+  }
+  const buttons = addVendorForm.querySelectorAll('button[type="submit"]');
+  buttons.forEach(button => { button.disabled = true; });
   showLoader();
   try {
     if (vendorEditId) {
@@ -2637,13 +2688,10 @@ addVendorForm.addEventListener('submit', async (e) => {
       });
       const putJson = await putRes.json();
       if (!putRes.ok) {
-        console.error('Update failed', putJson);
-        showToast(putJson.message || 'Failed to update vendor.');
-      } else {
-        showToast('Vendor updated.');
+        throw new Error(putJson.message || putJson.error || 'Failed to update vendor.');
       }
+      showVendorOnboardingFeedback('Subcontractor updated.');
     } else {
-      // Add flow (no auto-invite)
       const addRes = await fetch('/api/add-vendor', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2651,25 +2699,36 @@ addVendorForm.addEventListener('submit', async (e) => {
       });
       const addedVendor = await addRes.json();
       if (!addRes.ok) {
-        console.error('Add vendor failed', addedVendor);
-        showToast(addedVendor.message || 'Failed to add vendor');
+        throw new Error(addedVendor.message || addedVendor.error || 'Failed to add subcontractor.');
+      }
+      if (shouldInvite) {
+        try {
+          await sendVendorInvitation(addedVendor.vendor.email);
+          showVendorOnboardingFeedback(`Subcontractor added. Invitation sent to ${addedVendor.vendor.email}.`);
+        } catch (error) {
+          console.error('Subcontractor saved but invitation failed:', error);
+          showVendorOnboardingFeedback('Subcontractor saved, but the invitation could not be sent. Use Send invitation in the account column to retry.', true);
+        }
       } else {
-        showToast('Vendor added. You can invite them later from actions.');
+        showVendorOnboardingFeedback('Subcontractor saved. You can send an invitation later.');
       }
     }
 
     // Reset to add mode
     vendorEditId = null;
-    if (vendorFormSubmit) vendorFormSubmit.textContent = 'Add';
+    if (vendorFormSubmit) vendorFormSubmit.textContent = 'Save without inviting';
+    if (vendorFormInvite) vendorFormInvite.style.display = '';
+    document.getElementById('vendorStatus').style.display = 'none';
     if (vendorFormCancel) vendorFormCancel.style.display = 'none';
     addVendorForm.reset();
     if (addVendorPanel) addVendorPanel.style.display = 'none';
     fetchVendors();
   } catch (error) {
-    console.error("❌ Error adding vendor or sending invite:", error);
-    showToast("Failed to add vendor or send invite.");
+    console.error("Error saving subcontractor:", error);
+    showVendorOnboardingFeedback(error.message || "Failed to save subcontractor.", true);
   } finally {
-      hideLoader();
+    buttons.forEach(button => { button.disabled = false; });
+    hideLoader();
   }
 });
 
@@ -2704,23 +2763,13 @@ async function inviteVendor(id) {
       }
     }
 
-    const res = await fetch('/api/invite', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ emails: [email], role: 'vendor', projectId: null })
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      console.error('Invite failed:', json);
-      showToast(json.message || 'Failed to send invite.');
-    } else {
-      showToast('Invite sent.');
-      // Refresh cache so email shows in table if it was missing before
-      fetchVendors();
-    }
+    const result = await sendVendorInvitation(email);
+    const existing = result.invitedUsers?.[0]?.status === 'existing-active';
+    showVendorOnboardingFeedback(existing ? `Sign-in information sent to ${email}.` : `Invitation sent to ${email}.`);
+    await fetchVendors();
   } catch (e) {
     console.error('Error sending invite:', e);
-    showToast('Error sending invite');
+    showVendorOnboardingFeedback(e.message || 'Unable to send the invitation. Please retry.', true);
   }
 }
 
@@ -2730,11 +2779,12 @@ if (toggleAddVendor && addVendorPanel) {
     const isHidden = addVendorPanel.style.display === 'none' || !addVendorPanel.style.display;
     // Switch to add mode when toggling from toolbar
     vendorEditId = null;
-    if (vendorFormSubmit) vendorFormSubmit.textContent = 'Add';
+    if (vendorFormSubmit) vendorFormSubmit.textContent = 'Save without inviting';
+    if (vendorFormInvite) vendorFormInvite.style.display = '';
     if (vendorFormCancel) vendorFormCancel.style.display = 'none';
     addVendorForm.reset();
     const statusEl = document.getElementById('vendorStatus');
-    if (statusEl) statusEl.value = 'inactive';
+    if (statusEl) { statusEl.value = 'inactive'; statusEl.style.display = 'none'; }
     addVendorPanel.style.display = isHidden ? 'block' : 'none';
   });
 }
@@ -2824,8 +2874,9 @@ function openEditVendor(id) {
   document.getElementById('vendorEmail').value = v.email || '';
   document.getElementById('vendorPhone').value = v.phone || '';
   const statusEl = document.getElementById('vendorStatus');
-  if (statusEl) statusEl.value = (v.status || 'inactive');
+  if (statusEl) { statusEl.value = (v.status || 'inactive'); statusEl.style.display = ''; }
   if (vendorFormSubmit) vendorFormSubmit.textContent = 'Save';
+  if (vendorFormInvite) vendorFormInvite.style.display = 'none';
   if (vendorFormCancel) vendorFormCancel.style.display = 'inline-block';
   if (addVendorPanel) addVendorPanel.style.display = 'block';
   // Smoothly bring the panel into view and focus the first field
@@ -2844,11 +2895,12 @@ function openEditVendor(id) {
 if (vendorFormCancel) {
   vendorFormCancel.addEventListener('click', () => {
     vendorEditId = null;
-    if (vendorFormSubmit) vendorFormSubmit.textContent = 'Add';
+    if (vendorFormSubmit) vendorFormSubmit.textContent = 'Save without inviting';
+    if (vendorFormInvite) vendorFormInvite.style.display = '';
     vendorFormCancel.style.display = 'none';
     addVendorForm.reset();
     const statusEl = document.getElementById('vendorStatus');
-    if (statusEl) statusEl.value = 'inactive';
+    if (statusEl) { statusEl.value = 'inactive'; statusEl.style.display = 'none'; }
     addVendorPanel.style.display = 'none';
   });
 }

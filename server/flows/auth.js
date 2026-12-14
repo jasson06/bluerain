@@ -1,6 +1,7 @@
 // auth flow. Shared dependencies remain live through serverContext.
 // Route registration is invoked by server.js in its original order.
 const { events: notificationEvents } = require('../manager-notifications');
+const vendorEmailFilter = require('../vendor-email');
 module.exports = function createFlow(serverContext) {
 
 // The account menu only reads or updates the authenticated manager's own profile.
@@ -138,7 +139,7 @@ serverContext.app.post("/api/signup", async (req, res) => {
   }
 
   try {
-    const existingVendor = await serverContext.Vendor.findOne({ email });
+    const existingVendor = await serverContext.Vendor.findOne(vendorEmailFilter(email));
     if (existingVendor) {
       return res.status(400).json({ success: false, message: "Vendor already exists." });
     }
@@ -184,7 +185,7 @@ serverContext.app.post('/api/signin', async (req, res) => {
     console.log('Incoming sign-in request:', { email });
 
     // Find vendor by email
-    const vendor = await serverContext.Vendor.findOne({ email });
+    const vendor = await serverContext.Vendor.findOne(vendorEmailFilter(email));
     if (!vendor) {
       console.warn('Vendor not found:', email);
       return res.status(404).json({ success: false, message: 'Vendor not found.' });
@@ -441,31 +442,68 @@ serverContext.app.post("/api/invite", async (req, res) => {
   try {
     const { emails, role, projectId } = req.body;
 
-    if (!Array.isArray(emails) || emails.length === 0 || !role) {
+    if (!Array.isArray(emails) || emails.length === 0 ||
+        !emails.every(email => typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) ||
+        !['vendor', 'project-manager'].includes(role)) {
       return res.status(400).json({
         success: false,
-        message: "Emails and role are required."
+        message: "Provide valid email addresses and a valid role."
       });
     }
 
     const invitedUsers = [];
+    const emailContext = {};
+    if (projectId && serverContext.mongoose.Types.ObjectId.isValid(projectId)) {
+      const project = await serverContext.Project.findById(projectId).select('name').lean();
+      if (project) emailContext.projectName = project.name;
+    }
+    const authorization = String(req.headers.authorization || '').match(/^Bearer (\S+)$/);
+    if (authorization) {
+      let claims;
+      try {
+        claims = serverContext.jwt.verify(authorization[1], serverContext.JWT_SECRET);
+      } catch (error) {
+        console.warn('Unable to identify inviting manager:', error.message);
+      }
+      if (claims?.managerId && serverContext.mongoose.Types.ObjectId.isValid(claims.managerId)) {
+        const manager = await serverContext.Manager.findById(claims.managerId).select('name').lean();
+        if (manager) emailContext.managerName = manager.name;
+      }
+    }
+
+    async function sendInvitation(email, status, vendor) {
+      const token = serverContext.crypto.randomBytes(32).toString('hex');
+      const invitation = new serverContext.Invitation({ email, role, projectId, token });
+      await invitation.save();
+      const sent = await (0, serverContext.sendNewUserInviteEmail)(email, role, projectId, token, emailContext);
+      if (!sent) {
+        await serverContext.Invitation.deleteOne({ token });
+        invitedUsers.push({ email, status: 'delivery-failed' });
+        return;
+      }
+      if (vendor) {
+        await serverContext.Vendor.updateOne(
+          { _id: vendor._id, isActive: { $ne: true } },
+          { $set: { isInvited: true } }
+        );
+      }
+      invitedUsers.push({ email, status });
+    }
+
+    async function sendExisting(email, status) {
+      const sent = await (0, serverContext.sendExistingUserEmail)(email, role, projectId, emailContext);
+      invitedUsers.push({ email, status: sent ? status : 'delivery-failed' });
+    }
 
     for (const rawEmail of emails) {
-      const email = (rawEmail || '').toLowerCase();
-      if (!email) continue;
+      const email = (rawEmail || '').trim().toLowerCase();
 
       if (role === 'vendor') {
-        let vendor = await serverContext.Vendor.findOne({ email });
+        let vendor = await serverContext.Vendor.findOne(vendorEmailFilter(email));
         if (vendor) {
           // Existing vendor: if inactive -> treat as new invite
-          if (vendor.status === 'inactive') {
-            const token = serverContext.crypto.randomBytes(32).toString('hex');
-            const invitation = new serverContext.Invitation({ email, role, projectId, token });
-            await invitation.save();
-            vendor.isInvited = true;
-            await vendor.save();
-            invitedUsers.push({ email, status: 'invited-inactive' });
-            await (0, serverContext.sendNewUserInviteEmail)(email, role, projectId, token);
+          if (!vendor.isActive && !(vendor.status === 'active' && vendor.password)) {
+            await sendInvitation(email, 'invited-inactive', vendor);
           } else {
             // Active vendor
             if (projectId) {
@@ -476,16 +514,10 @@ serverContext.app.post("/api/invite", async (req, res) => {
                 await vendor.save();
               }
             }
-            invitedUsers.push({ email, status: 'existing-active' });
-            await (0, serverContext.sendExistingUserEmail)(email, role, projectId);
+            await sendExisting(email, 'existing-active');
           }
         } else {
-          // No vendor: create invitation only
-            const token = serverContext.crypto.randomBytes(32).toString('hex');
-            const invitation = new serverContext.Invitation({ email, role, projectId, token });
-            await invitation.save();
-            invitedUsers.push({ email, status: 'invited-new' });
-            await (0, serverContext.sendNewUserInviteEmail)(email, role, projectId, token);
+          await sendInvitation(email, 'invited-new');
         }
       } else {
         // Manager flow unchanged but annotate status
@@ -499,21 +531,17 @@ serverContext.app.post("/api/invite", async (req, res) => {
               await manager.save();
             }
           }
-          invitedUsers.push({ email, status: 'existing-manager' });
-          await (0, serverContext.sendExistingUserEmail)(email, role, projectId);
+          await sendExisting(email, 'existing-manager');
         } else {
-          const token = serverContext.crypto.randomBytes(32).toString('hex');
-          const invitation = new serverContext.Invitation({ email, role, projectId, token });
-          await invitation.save();
-          invitedUsers.push({ email, status: 'invited-manager' });
-          await (0, serverContext.sendNewUserInviteEmail)(email, role, projectId, token);
+          await sendInvitation(email, 'invited-manager');
         }
       }
     }
 
-    res.status(200).json({
-      success: true,
-      message: "Invitations processed successfully.",
+    const failed = invitedUsers.some(user => user.status === 'delivery-failed');
+    res.status(failed ? 502 : 200).json({
+      success: !failed,
+      message: failed ? "Some invitations could not be sent. Please retry the failed recipients." : "Invitations processed successfully.",
       invitedUsers
     });
   } catch (error) {
@@ -542,32 +570,30 @@ function post_api_invite_accept() {
 // POST /api/invite/accept
 
 serverContext.app.post("/api/invite/accept", async (req, res) => {
-  console.log("Request body:", req.body);
-
   const { token, name, password } = req.body;
 
-  if (!token || !name || !password) {
-    console.log("Missing required fields:", { token, name, password });
+  if (typeof token !== 'string' || !token || typeof name !== 'string' || !name.trim() || typeof password !== 'string' || !password) {
     return res.status(400).json({ success: false, message: "All fields are required." });
+  }
+  if (password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
+    return res.status(400).json({ success: false, message: "Choose a password of at least 8 characters and no more than 72 bytes." });
   }
 
   try {
     // Find invitation
     const invitation = await serverContext.Invitation.findOne({ token });
     if (!invitation) {
-      console.log("Invalid or expired token:", token);
-      return res.status(404).json({ success: false, message: "Invalid or expired token." });
+      return res.status(404).json({ success: false, message: "This invitation link is invalid or has already been used. Please ask your manager for a new invitation." });
     }
 
     // Hash the password once
     const hashedPassword = await serverContext.bcrypt.hash(password, 10);
-    console.log("Hashed password:", hashedPassword);
 
-    const userEmail = invitation.email.toLowerCase();
+    const userEmail = invitation.email.trim().toLowerCase();
 
     // Check if user already exists
     if (invitation.role === "vendor") {
-      let existingVendor = await serverContext.Vendor.findOne({ email: userEmail });
+      let existingVendor = await serverContext.Vendor.findOne(vendorEmailFilter(userEmail));
 
       if (existingVendor) {
         // Update existing vendor's password and name if missing

@@ -1,5 +1,6 @@
 // vendors flow. Shared dependencies remain live through serverContext.
 // Route registration is invoked by server.js in its original order.
+const vendorEmailFilter = require('../vendor-email');
 module.exports = function createFlow(serverContext) {
 
 
@@ -70,7 +71,7 @@ serverContext.app.post('/api/add-vendor', async (req, res) => {
     }
 
     if (email) {
-      const existing = await serverContext.Vendor.findOne({ email });
+      const existing = await serverContext.Vendor.findOne(vendorEmailFilter(email));
       if (existing) {
         return res.status(400).json({ success: false, message: "Vendor already exists with this email." });
       }

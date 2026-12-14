@@ -689,21 +689,24 @@
   <!-- Collapsible Add Vendor Panel -->
   <div id="addVendorPanel" class="collapsible" style="display:none;">
     <form id="addVendorForm" class="add-vendor-form">
-      <input type="text" id="vendorName" placeholder="Full name" required />
-      <input type="text" id="vendorTitle" placeholder="Title (e.g., Owner)" />
-      <input type="email" id="vendorEmail" placeholder="Email" />
-      <input type="tel" id="vendorPhone" placeholder="Phone" />
+      <label class="vendor-add-field">Full name <input type="text" id="vendorName" placeholder="Full name" autocomplete="name" required /></label>
+      <label class="vendor-add-field">Title (optional) <input type="text" id="vendorTitle" placeholder="e.g., Owner" /></label>
+      <label class="vendor-add-field">Email <input type="email" id="vendorEmail" placeholder="Email address" autocomplete="email" /></label>
+      <label class="vendor-add-field">Phone (optional) <input type="tel" id="vendorPhone" placeholder="Phone number" autocomplete="tel" /></label>
       <!-- New: Status dropdown to allow manual status management -->
-      <select id="vendorStatus" class="vendor-status-select" style="min-height:38px;">
+      <select id="vendorStatus" class="vendor-status-select" aria-label="Subcontractor status" style="min-height:38px;display:none;">
         <option value="inactive" selected>Inactive</option>
         <option value="active">Active</option>
       </select>
-      <div style="grid-column: 1 / -1; display:flex; align-items:center; gap:8px;">
-        <button type="submit" id="vendorFormSubmit" class="btn-primary">Add</button>
+      <p class="vendor-add-hint">Add an email to send an invitation now, or save the subcontractor and invite them later.</p>
+      <div class="vendor-form-actions">
+        <button type="submit" id="vendorFormInvite" class="btn-primary" value="invite">Add and send invitation</button>
+        <button type="submit" id="vendorFormSubmit" class="btn-secondary" value="save">Save without inviting</button>
         <button type="button" id="vendorFormCancel" class="btn-secondary" style="display:none;">Cancel</button>
       </div>
     </form>
   </div>
+  <div id="vendorOnboardingFeedback" class="vendor-onboarding-feedback" role="status" aria-live="polite" hidden></div>
 
   <div class="subcontractors-content-grid">
     <!-- Vendor Table Only -->
@@ -714,6 +717,7 @@
             <th style="width:22%;">Name</th>
             <th style="width:18%;">Title</th>
             <th style="width:10%;">Status</th>
+            <th>Account</th>
             <th style="width:20%;">Email</th>
             <th style="width:12%;">Phone</th>
             <th style="width:8%;">W9</th>

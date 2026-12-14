@@ -92,6 +92,15 @@
       margin-top: -5px;
       margin-bottom: 10px;
     }
+    .activation-intro, .activation-hint { color: #475569; line-height: 1.5; }
+    .activation-hint { font-size: .9rem; }
+    #activate-form label { display: block; color: #334155; font-weight: 600; margin-top: 12px; }
+    #activate-form input { margin: 6px 0; }
+    #activate-error:empty { display: none; }
+    button:disabled { opacity: .65; cursor: wait; }
+    @media (max-width: 500px) {
+      .container { margin: 20px 16px; }
+    }
     /* Toast styles */
     #toast {
       visibility: hidden;
@@ -187,8 +196,14 @@
 
 <!-- Activate Account Form (For Invited Users) -->
 <form id="activate-form">
-  <input type="text" id="activate-name" placeholder="Full Name" required>
-  <input type="password" id="activate-password" placeholder="Password" required>
+  <p class="activation-intro">Welcome! Set up your account to view your assignments.</p>
+  <p class="activation-intro" id="activate-email"></p>
+  <label for="activate-name">Full name</label>
+  <input type="text" id="activate-name" placeholder="Full name" autocomplete="name" required>
+  <label for="activate-password">Create a password</label>
+  <input type="password" id="activate-password" autocomplete="new-password" minlength="8" aria-describedby="activate-password-hint" required>
+  <p class="activation-hint" id="activate-password-hint">Use at least 8 characters and no more than 72 bytes. After activation, sign in with your email and password.</p>
+  <p class="error-message" id="activate-error" role="alert"></p>
   <button type="submit">Activate Account</button>
 </form>
 
@@ -216,22 +231,32 @@ document.addEventListener("DOMContentLoaded", async () => {
   const token = urlParams.get("token");
   const email = urlParams.get("email");
   const role = urlParams.get("role");
+  if (email) document.getElementById('signin-email').value = email;
 
   if (token && role) {
     // Invitation activation link (for invited users)
     toggleForm("activate");
+    if (email) document.getElementById("activate-email").textContent = `Invitation for ${email}`;
     document.getElementById("activate-form").addEventListener("submit", async (e) => {
       e.preventDefault();
 
       const name = document.getElementById("activate-name").value.trim();
       const password = document.getElementById("activate-password").value.trim();
+      const errorMessage = document.getElementById("activate-error");
+      const button = e.currentTarget.querySelector('button[type="submit"]');
+      errorMessage.textContent = '';
 
       if (!name || !password) {
-        showToast("All fields are required.", "error");
+        errorMessage.textContent = "Enter your name and password.";
+        return;
+      }
+      if (password.length < 8 || new TextEncoder().encode(password).length > 72) {
+        errorMessage.textContent = "Choose a password of at least 8 characters and no more than 72 bytes.";
         return;
       }
 
       try {
+        button.disabled = true;
         showSpinner();
         const response = await fetch("/api/invite/accept", {
           method: "POST",
@@ -239,19 +264,23 @@ document.addEventListener("DOMContentLoaded", async () => {
           body: JSON.stringify({ token, name, password }),
         });
         const result = await response.json();
-        if (!response.ok) throw new Error(result.message);
+        if (!response.ok) {
+          errorMessage.textContent = result.message || "Unable to activate your account. Please try again.";
+          return;
+        }
         showToast("Account activated successfully!", "success");
         setTimeout(() => {
           if (result.role === "project-manager") {
             window.location.href = "/project-manager-auth.html";
           } else {
-            window.location.href = "/sign-inpage.html";
+            window.location.href = `/sign-inpage.html?email=${encodeURIComponent(email || '')}`;
           }
         }, 1200);
       } catch (error) {
         console.error("Activation Error:", error);
-        showToast("Failed to activate account. Please try again.", "error");
+        errorMessage.textContent = "Unable to connect. Please check your connection and try again.";
       } finally {
+        button.disabled = false;
         hideSpinner();
       }
     });
