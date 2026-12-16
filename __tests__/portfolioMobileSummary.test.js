@@ -143,6 +143,74 @@ function setupPropertyCovers(managerSessionRequest) {
 }
 
 describe('portfolio compact mobile summaries', () => {
+    test('Coming Rent renders outstanding server records and retains individual status filters', async () => {
+        const nodes = {
+            portfolioComparisonTable: {innerHTML: ''},
+            portfolioComparisonPagination: {innerHTML: '', addEventListener() {}},
+            portfolioWorkspaceTitle: {},
+            portfolioWorkspaceSummary: {},
+            portfolioWorkspaceFilter: {value: 'outstanding'},
+            portfolioComparisonSearch: {value: ''},
+            portfolioComparisonSort: {style: {}},
+            portfolioWorkspaceBack: {}
+        };
+        const state = {
+            portfolioWorkspaceMode: 'rent', portfolioPageCache: {}, portfolioPageData: {},
+            portfolioRentMonth: '2026-05', portfolioRowsPerPage: 15,
+            properties: [{_id: 'p1', name: 'Property'}]
+        };
+        const records = [
+            {tenant: {_id: 't1', name: 'Unpaid Tenant', projectId: 'p1'}, expectedRent: 100, paid: 0, remainingRent: 100, status: 'unpaid'},
+            {tenant: {_id: 't2', name: 'Partial Tenant', projectId: 'p1'}, expectedRent: 100, paid: 40, remainingRent: 60, status: 'partial'},
+            {tenant: {_id: 't3', name: 'Penny Tenant', projectId: 'p1'}, expectedRent: 100, paid: 99.99, remainingRent: 0.01, status: 'partial'},
+            {tenant: {_id: 't4', name: 'Paid Tenant', projectId: 'p1'}, expectedRent: 100, paid: 100, remainingRent: 0, status: 'paid'}
+        ];
+        const fetch = jest.fn(async () => ({ok: true, json: async () => ({
+            records, pagination: {page: 1, limit: 15, total: 3, totalPages: 1}
+        })}));
+        const context = vm.createContext({
+            state, window: {}, URL, URLSearchParams, console, fetch,
+            location: {href: 'https://example.test/property-management.html'},
+            history: {replaceState: jest.fn()},
+            document: {
+                getElementById: id => nodes[id] || null,
+                querySelector: () => null,
+                querySelectorAll: () => []
+            },
+            escapeHtml: value => String(value),
+            renderGlobalSearchResults() {}, requestAnimationFrame() {}
+        });
+        const dashboard = fs.readFileSync(path.join(__dirname, '../dist/property-management/js/portfolio-dashboard.js'), 'utf8');
+        vm.runInContext(dashboard, context);
+        context.getPortfolioExecutiveRange = () => ({from: '2026-05-01', to: '2026-06-01', timeZone: 'UTC'});
+        context.portfolioMoney = value => `$${Number(value).toFixed(2)}`;
+        context.addPortfolioPageSizeToPagination = () => {};
+        context.syncPortfolioComparisonAction = () => {};
+        vm.runInContext(script, context);
+
+        await context.renderUnifiedPortfolioWorkspace(false);
+        expect(new URL(fetch.mock.calls[0][0], 'https://example.test').searchParams.get('filter')).toBe('outstanding');
+        expect(nodes.portfolioComparisonTable.innerHTML).toContain('Unpaid Tenant');
+        expect(nodes.portfolioComparisonTable.innerHTML).toContain('Partial Tenant');
+        expect(nodes.portfolioComparisonTable.innerHTML).toContain('Penny Tenant');
+        expect(nodes.portfolioComparisonTable.innerHTML).not.toContain('Paid Tenant');
+
+        nodes.portfolioWorkspaceFilter.value = 'unpaid';
+        await context.renderUnifiedPortfolioWorkspace(false);
+        expect(nodes.portfolioComparisonTable.innerHTML).toContain('Unpaid Tenant');
+        expect(nodes.portfolioComparisonTable.innerHTML).not.toContain('Partial Tenant');
+
+        nodes.portfolioWorkspaceFilter.value = 'partial';
+        await context.renderUnifiedPortfolioWorkspace(false);
+        expect(nodes.portfolioComparisonTable.innerHTML).toContain('Penny Tenant');
+        expect(nodes.portfolioComparisonTable.innerHTML).not.toContain('Unpaid Tenant');
+
+        nodes.portfolioWorkspaceFilter.value = 'paid';
+        await context.renderUnifiedPortfolioWorkspace(false);
+        expect(nodes.portfolioComparisonTable.innerHTML).toContain('Paid Tenant');
+        expect(nodes.portfolioComparisonTable.innerHTML).not.toContain('Penny Tenant');
+    });
+
     test('property rows fetch covers in one batch and retain navigation and placeholders', async () => {
         const request = jest.fn(async () => ({ok: true, json: async () => ({
             covers: [{projectId: 'p1', thumbnail: '/cover.webp'}, {projectId: 'p2', thumbnail: null}]
