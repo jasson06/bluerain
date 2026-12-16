@@ -745,7 +745,8 @@ function openPaymentMatchSuggestion(paymentId) {
      if(state.currentProperty?._id===propertyId){
        const refreshed=scrollPane();
        if(refreshed && pane){refreshed.scrollTop=top;refreshed.scrollLeft=left;}
-       document.querySelector(`[data-notification-payment="${CSS.escape(paymentId)}"]`)?.focus({preventScroll:true});
+       const focusId=button.value==='duplicate'&&paymentId===pair.localId?pair.importId:paymentId;
+       document.querySelector(`[data-notification-payment="${CSS.escape(focusId)}"]`)?.focus({preventScroll:true});
      }
    } catch(error){alert.textContent=error.message;}
    finally {saving=false;controls.forEach(b=>b.disabled=false);}
@@ -764,11 +765,11 @@ function renderDuplicateReviews(data) {
    !paymentId || pair.localId===paymentId || pair.imported.some(p=>p.id===paymentId));
  const tenantName=id=>data.customers?.find(t=>String(t.tenantId)===String(id))?.tenantName||String(id);
  const detail=paymentMatchDetail;
- const history=(data.localPayments||[]).flatMap(p=>(p.duplicateReviews||[]).map(r=>`<li>${escapeHtml(paymentWorkspaceDate(r.at))} · ${escapeHtml(tenantName(p.tenantId))} · ${r.decision==='duplicate'?'Matched to QuickBooks':'Kept separate'}${r.reason?`: ${escapeHtml(r.reason)}`:''} <small>(manager ${escapeHtml(String(r.reviewer))}; local ${escapeHtml(String(p._id))}; import ${escapeHtml(String(r.importId))})</small></li>`));
+ const history=(data.localPayments||[]).flatMap(p=>(p.duplicateReviews||[]).map(r=>`<li>${escapeHtml(paymentWorkspaceDate(r.at))} · ${escapeHtml(tenantName(p.tenantId))} · ${r.decision==='duplicate'?'Matched to QuickBooks':'Kept separate'}${r.reason?`: ${escapeHtml(r.reason)}`:''} <small>(manager ${escapeHtml(String(r.reviewer))}; local ${escapeHtml(String(p._id))}; import ${escapeHtml(String(r.importId))})</small>${r.decision==='duplicate'?`<details><summary>Original local collection</summary>${detail(r.evidence?.local||{...p,id:p._id,period:p.periodMonth})}</details>`:''}</li>`));
  return `<div class="payments-header"><div><h3>Payment matches</h3><p>Cash or money orders recorded at collection may appear in QuickBooks after deposit. Compare each local collection with the QuickBooks receipt and its allocations. Confirm a match only if both record the same payment.</p></div><button class="btn-secondary" onclick="loadPaymentWorkspace(state.currentProperty._id)">Refresh</button></div>
  ${paymentId?`<p>Showing reviews for the selected payment. <button class="overview-row-action" onclick="selectPaymentWorkspace('duplicates')">Show all payment matches</button></p>`:''}
  ${pairs.length?`<div class="overview-table-wrap"><table class="overview-table"><thead><tr><th>Tenant / total</th><th>Unlinked local posting</th><th>QuickBooks-linked receipt and allocations (kept)</th><th>Review</th></tr></thead><tbody>${pairs.map(({pair:p,index:i})=>`<tr><td>${escapeHtml(tenantName(p.tenantId))}<br>$${Number(p.total).toFixed(2)}</td><td>${detail(p.local)}</td><td>${p.imported.map(detail).join('')}</td><td><button class="overview-row-action" onclick="decidePaymentDuplicate(${i},'separate')">Keep separate</button> <button class="overview-row-action" onclick="decidePaymentDuplicate(${i},'duplicate')" ${p.hasCredit?'disabled':''}>Confirm match</button>${p.hasCredit?'<p>Resolve credit allocations first.</p>':''}</td></tr>`).join('')}</tbody></table></div>`:paymentWorkspaceEmpty('fa-circle-check','No payment matches to review','No unreviewed local and QuickBooks-linked payment pairs match.')}
- ${history.length?`<details><summary>Review history (${history.length})</summary><ul>${history.join('')}</ul></details>`:''}`;
+ ${history.length?`<details><summary>Match history (${history.length})</summary><ul>${history.join('')}</ul></details>`:''}`;
 }
 
 async function decidePaymentDuplicate(index,decision) {

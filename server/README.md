@@ -39,7 +39,10 @@ the list; they do not prove a match.
 Only **Keep separate** requires a reason. Confirmation
 voids only the local posting, keeps its history and the imported allocations,
 and refreshes the ledger in one MongoDB transaction. It does not write to
-QuickBooks. Credit dependencies must be resolved first. Review history shows
+QuickBooks. After confirmation the Payments list shows the QuickBooks-linked
+receipt and its allocations, not the superseded local posting. The original
+collection date, method and note remain available in **Payment matches > Match history**.
+Credit dependencies must be resolved first. Match history shows
 the decision, manager, reason, date and both ledger IDs.
 
 ## Tenant transfers

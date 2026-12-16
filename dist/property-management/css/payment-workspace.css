@@ -14,12 +14,20 @@
       body.dark-theme #paymentWorkspaceTabs{background:#18232d;border-color:#334155!important}
       body.dark-theme #payments .payments-table thead th{background:#1e293b}body.dark-theme #payments .payments-table thead th:first-child{background:#243447}
       .payment-actions-trigger{min-width:32px;min-height:32px}
-      .payment-match-suggestion{position:fixed;inset:auto;margin:0;padding:1rem;width:min(42rem,calc(100vw - 16px));overflow:auto;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:12px;color:#213547;background:white;box-shadow:0 6px 24px rgba(15,23,42,.2)}
+      .payment-match-suggestion{position:fixed;inset:auto;margin:0;padding:.6rem .85rem;width:min(60rem,calc(100vw - 16px));overflow:auto;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:12px;color:#213547;background:white;box-shadow:0 6px 24px rgba(15,23,42,.2)}
       .payment-match-suggestion header,.payment-match-suggestion footer{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
-      .payment-match-suggestion footer{justify-content:flex-end;flex-wrap:wrap;margin-top:.75rem}
-      .payment-match-suggestion section{border-top:1px solid #cbd5e1;padding-top:1rem;margin-top:1rem}
-      .payment-match-suggestion p{margin:.75rem 0}
+      .payment-match-suggestion h2{margin:0;font-size:1.1rem}
+      .payment-match-suggestion h3{margin:0 0 .2rem;font-size:.95rem}
+      .payment-match-suggestion footer{justify-content:flex-end;flex-wrap:wrap;margin-top:.4rem}
+      .payment-match-suggestion section{border-top:1px solid #cbd5e1;padding-top:.45rem;margin-top:.45rem}
+      .payment-match-suggestion p{margin:.25rem 0}
+      .payment-match-suggestion [role="alert"]:empty{margin:0}
       .payment-match-comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:1rem;overflow-wrap:anywhere}
+      @media(min-width:54rem){
+        .payment-match-suggestion section{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.25rem .75rem;align-items:center}
+        .payment-match-suggestion footer{grid-area:1/2;margin:0;flex-direction:column;align-items:stretch;gap:.25rem}
+        .payment-match-suggestion section>p{grid-column:1/-1}
+      }
       body.dark-theme .payment-match-suggestion{background:#1e293b;color:#f1f5f9}
       .payment-actions-menu{position:fixed;z-index:6000;min-width:190px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;padding:5px;background:#fff;border:1px solid #dbe4ec;border-radius:10px;box-shadow:0 12px 32px rgba(15,23,42,.16)}
       .payment-actions-menu button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:0;border-radius:6px;background:transparent;color:#334155;text-align:left;cursor:pointer;font:inherit;white-space:nowrap}

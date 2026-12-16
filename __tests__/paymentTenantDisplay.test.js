@@ -19,7 +19,7 @@ function setup(state) {
 }
 
 describe('payment row tenant and unit display', () => {
-    test('flags both sides of a duplicate without flagging unrelated payment rows', () => {
+    test('flags candidates and shows only the retained receipt after confirmation', () => {
         const payments = ['posted','synced','other'].map(_id => ({
             _id, amount:675, type:'rent', applyTo:'rent', periodMonth:'2026-12', date:'2026-12-03'
         }));
@@ -34,6 +34,21 @@ describe('payment row tenant and unit display', () => {
         context.renderPayments();
         for(const id of ['posted','synced']) expect(list.innerHTML).toContain(`openPaymentMatchSuggestion('${id}')`);
         expect(list.innerHTML).not.toContain("openPaymentMatchSuggestion('other')");
+        const [collection,receipt,other]=payments;
+        Object.assign(collection,{postingStatus:'voided',duplicateReviews:[{decision:'duplicate',importId:receipt._id}]});
+        receipt.quickBooks={syncStatus:'synced',entityId:'qb-receipt'};
+        context.state.paymentWorkspace.possibleDuplicates=[];
+        const count={};
+        context.document.getElementById=id=>id==='paymentsList'?list:id==='paymentPeriodResultCount'?count:null;
+        for(const [status,review] of [['voided',[]],['posted',[{decision:'separate'}]]]){
+            Object.assign(other,{postingStatus:status,duplicateReviews:review});
+            context.renderPayments();
+            expect(count.textContent).toBe('2 payments');
+            expect(list.innerHTML).not.toContain('data-notification-payment="posted"');
+            expect(list.innerHTML).toContain('data-notification-payment="synced"');
+            expect(list.innerHTML).toContain('>Synced</span>');
+            expect(list.innerHTML).toContain('data-notification-payment="other"');
+        }
     });
     test('a notification opens the page containing an older payment and highlights its row', () => {
         const payments = Array.from({length: 61}, (_, index) => ({

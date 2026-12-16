@@ -56,7 +56,7 @@ function updateTabCounts() {
     const annBadge = document.getElementById('tabCountAnnouncements');
     if (annBadge) annBadge.textContent = state.announcements?.length || 0;
     // Payments
-    document.getElementById('tabCountPayments').textContent = state.payments?.length || 0;
+    document.getElementById('tabCountPayments').textContent = state.payments?.filter(p => !consolidatedIntoPaymentId(p)).length || 0;
     const expenseBadge = document.getElementById('tabCountExpenses');
     if (expenseBadge) expenseBadge.textContent = expenseTransactionCount();
     // Applications

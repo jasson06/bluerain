@@ -104,6 +104,10 @@ test('review screen shows both allocations and sends a decision only after expli
   require('vm').runInContext(require('fs').readFileSync(require.resolve('../dist/property-management/js/notes.js'),'utf8'),ctx);
   const html=ctx.renderDuplicateReviews(data);
   for(const label of ['Test Tenant','$1000.00','$600.00','$400.00','Keep separate','Confirm match'])expect(html).toContain(label);
+  const reviewed={_id:pair.localId,tenantId,duplicateReviews:[{decision:'duplicate',importId:pair.importId,
+    evidence:{local:{...pair.local,date:'2026-12-03',method:'cash',note:'Money order collected'}}}]};
+  const history=ctx.renderDuplicateReviews({...data,localPayments:[reviewed]});
+  for(const label of ['Match history (1)','Original local collection','2026-12-03','cash','Money order collected'])expect(history).toContain(label);
   const other={...pair,localId:id(15),local:{...pair.local,note:'Unrelated local posting'},imported:[{...pair.imported[0],id:id(16)}]};
   ctx.state.duplicateReviewScope={propertyId,paymentId:pair.imported[1].id};
   const scoped=ctx.renderDuplicateReviews({...data,possibleDuplicates:[other,pair]});

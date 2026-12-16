@@ -499,6 +499,10 @@ function schedulePaymentConnectionNoticeDismissal(root) {
     }, 4000);
 }
 
+function consolidatedIntoPaymentId(payment) {
+    return payment.postingStatus === 'voided' ? payment.duplicateReviews?.find(r => r.decision === 'duplicate')?.importId : null;
+}
+
 function renderPayments() {
     closePaymentActionsMenu();
     closePaymentEditLockPopover();
@@ -523,7 +527,7 @@ function renderPayments() {
         if (isNaN(dt)) return '';
         return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}`;
     };
-    const unifiedRows = localPayments.map(payment => {
+    const unifiedRows = localPayments.filter(payment => !consolidatedIntoPaymentId(payment)).map(payment => {
         const tenant = resolvePaymentTenant(payment);
         const unit = resolvePaymentUnit(payment, tenant);
         const tenantId = paymentReferenceId(payment.tenantId);
@@ -615,7 +619,7 @@ function renderPayments() {
         quickBooksDoc: String(record.docNumber || ''),
         quickBooksType: getQuickBooksSourceLabel(record.sourceType)
     }));
-    // Show every local payment. QuickBooks contributes data only when matched to a local record;
+    // Confirmed local collections stay in match history. Show the retained receipt here.
     // QuickBooks-only records stay in Unmatched to avoid duplicate financial rows.
     const selectedPeriod=document.getElementById('paymentPeriodFilter')?.value||'';
     const filtered = unifiedRows.filter(row => {
@@ -652,6 +656,10 @@ function renderPayments() {
     if (sort.key) filtered.sort(sortCmp);
     else filtered.sort((a, b) => new Date(b.dateValue || 0) - new Date(a.dateValue || 0));
     state.paymentPageSize=Number(state.paymentPageSize)||50;state.paymentPage=Number(state.paymentPage)||1;
+    if (state.notificationFocusPayment) {
+        const target = localPayments.find(payment => String(payment._id) === state.notificationFocusPayment);
+        if (target) state.notificationFocusPayment = consolidatedIntoPaymentId(target) || state.notificationFocusPayment;
+    }
     const notificationIndex = state.notificationFocusPayment ? filtered.findIndex(row => String(row.localPayment?._id) === state.notificationFocusPayment) : -1;
     if (notificationIndex >= 0) state.paymentPage = Math.floor(notificationIndex / state.paymentPageSize) + 1;
     const totalPages=Math.max(1,Math.ceil(filtered.length/state.paymentPageSize));state.paymentPage=Math.min(state.paymentPage,totalPages);
