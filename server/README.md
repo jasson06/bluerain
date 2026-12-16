@@ -30,8 +30,10 @@ No endpoint was removed or renamed. Existing `maintenance-qc.js` and `eviction-c
 Record cash and money orders locally when collected. After the deposit appears
 in QuickBooks, open **Payments > Payment matches** to compare the local collection with
 an imported or already-synced receipt for the same tenant and total. The
-**Review payment match** action on either ledger row opens that payment's
-reviews. The Match dialog offers this action separately from linking an unused
+**Review payment match** action on either ledger row opens a floating dialog
+for that payment. Compare the receipts, enter a reason, and confirm the match
+or keep them separate without leaving the payment list. The Match dialog offers
+this action separately from linking an unused
 QuickBooks transaction. Split receipts are reviewed as a whole. Dates sort
 the list; they do not prove a match.
 Choose **Keep separate** or **Confirm match** and give a reason. Confirmation

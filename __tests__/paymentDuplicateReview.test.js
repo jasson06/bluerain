@@ -116,3 +116,37 @@ test('review screen shows both allocations and sends a decision only after expli
   expect(opts.headers.Authorization).toBe('Bearer manager-token');
   expect(JSON.parse(opts.body)).toEqual({localId:pair.localId,importId:pair.importId,fingerprint:pair.fingerprint,decision:'duplicate',reason:'Receipt checked'});
 });
+
+test.each(['duplicate','separate'])('floating review submits %s for the selected suggestion without leaving the payment list',async decision=>{
+  const {pair}=setup();
+  const second={...pair,importId:id(21),fingerprint:'other-snapshot'};
+  const unrelated={...pair,localId:id(22),imported:[{...pair.imported[0],id:id(23),note:'Unrelated receipt'}]};
+  const state={currentProperty:{_id:propertyId},paymentPage:2,paymentWorkspaceTab:'transactions',
+    paymentWorkspace:{possibleDuplicates:[unrelated,pair,second]}};
+  const button={dataset:{pair:'1'},value:decision},alert={},close={};
+  const form={elements:{reason:{value:'Compared receipts'}},querySelectorAll:()=>[close,button]};
+  const dialog={querySelector:s=>s==='form'?form:s==='[data-close]'?close:alert,
+    setAttribute:jest.fn(),addEventListener:jest.fn(),showModal:jest.fn(),close:jest.fn()};
+  const pane={scrollTop:480,scrollLeft:20},row={focus:jest.fn()};
+  const ctx=require('vm').createContext({state,API_URL:'/api',escapeHtml:String,formatDateDisplay:String,
+    document:{createElement:()=>dialog,body:{append:jest.fn()},querySelector:s=>s.includes('table-responsive')?pane:row},
+    CSS:{escape:String},localStorage:{getItem:()=> 'manager-token'},showNotification:jest.fn(),
+    fetch:jest.fn().mockResolvedValueOnce({ok:false,json:async()=>({message:'Review changed'})})
+      .mockResolvedValueOnce({ok:true,json:async()=>({success:true})}),loadPayments:jest.fn(async()=>{pane.scrollTop=0;pane.scrollLeft=0;})});
+  require('vm').runInContext(require('fs').readFileSync(require.resolve('../dist/property-management/js/notes.js'),'utf8'),ctx);
+  ctx.openPaymentMatchSuggestion(pair.localId);
+  expect(dialog.showModal).toHaveBeenCalled();
+  expect(dialog.innerHTML).toContain('2 suggested matches');
+  expect(dialog.innerHTML).not.toContain('Unrelated receipt');
+  expect(ctx.fetch).not.toHaveBeenCalled();
+  const event={preventDefault:jest.fn(),submitter:button};
+  await form.onsubmit(event);
+  expect(alert.textContent).toBe('Review changed');
+  expect(dialog.close).not.toHaveBeenCalled();
+  await form.onsubmit(event);
+  expect(JSON.parse(ctx.fetch.mock.calls[1][1].body)).toMatchObject({importId:second.importId,fingerprint:second.fingerprint,decision});
+  expect(dialog.close).toHaveBeenCalledTimes(1);
+  expect(state).toMatchObject({paymentPage:2,paymentWorkspaceTab:'transactions'});
+  expect(pane).toEqual({scrollTop:480,scrollLeft:20});
+  expect(row.focus).toHaveBeenCalledWith({preventScroll:true});
+});

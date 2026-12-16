@@ -734,7 +734,7 @@ function renderPayments() {
                                                         </td>
                                                      <td class="note-cell" data-label="Note">${renderPaymentNote(row)}${isVoided?`<span class="payment-void-reason">${escapeHtml(payment.voidReason||'Voided')}</span>`:''}</td>
                             <td data-label="QuickBooks" onclick="event.stopPropagation()">
-                                ${duplicatePaymentIds.has(String(payment._id)) ? `<button class="overview-row-action badge-warning" onclick="selectPaymentWorkspace('duplicates','${payment._id}')">Review payment match</button>` : ''}
+                                ${duplicatePaymentIds.has(String(payment._id)) ? `<button class="overview-row-action badge-warning" onclick="openPaymentMatchSuggestion('${payment._id}')">Review payment match</button>` : ''}
                                 ${isVoided
                                     ? '<span class="badge badge-warning">Voided locally</span>'
                                     : payment.quickBooks?.syncStatus === 'failed'

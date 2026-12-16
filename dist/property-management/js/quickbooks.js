@@ -97,7 +97,7 @@ async function openQuickBooksMatchModal(paymentId) {
       <p id="quickBooksMatchError" role="alert"></p><div class="modal-buttons"><button type="button" class="btn-secondary" onclick="closeQuickBooksMatchModal()">Cancel</button>${rows ? '<button type="button" class="btn-primary" id="confirmQuickBooksMatch">Link selected</button>' : ''}</div></div>`;
     document.getElementById('reviewImportedDuplicate')?.addEventListener('click', () => {
       closeQuickBooksMatchModal();
-      selectPaymentWorkspace('duplicates',String(payment.id));
+      openPaymentMatchSuggestion(String(payment.id));
     });
     const confirmButton = document.getElementById('confirmQuickBooksMatch');
     if (confirmButton) confirmButton.addEventListener('click', async () => {

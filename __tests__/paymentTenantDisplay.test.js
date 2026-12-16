@@ -32,8 +32,8 @@ describe('payment row tenant and unit display', () => {
         Object.assign(context,{initializePaymentPeriodFilter:jest.fn(),getPaymentSearchAndSort:()=>({query:{tokens:{},text:''},sort:{key:''}}),
             getQuickBooksPaymentMatch:()=>null,escapeHtml:String,formatDateDisplay:String,wireClickableHeaderSort:jest.fn(),updateSortArrows:jest.fn()});
         context.renderPayments();
-        for(const id of ['posted','synced']) expect(list.innerHTML).toContain(`selectPaymentWorkspace('duplicates','${id}')`);
-        expect(list.innerHTML).not.toContain("selectPaymentWorkspace('duplicates','other')");
+        for(const id of ['posted','synced']) expect(list.innerHTML).toContain(`openPaymentMatchSuggestion('${id}')`);
+        expect(list.innerHTML).not.toContain("openPaymentMatchSuggestion('other')");
     });
     test('a notification opens the page containing an older payment and highlights its row', () => {
         const payments = Array.from({length: 61}, (_, index) => ({

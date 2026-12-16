@@ -81,12 +81,12 @@ test('a linked receipt opens payment-specific duplicate review instead of offeri
   const get=context.document.getElementById;
   context.document.getElementById=id=>id==='reviewImportedDuplicate'?button:get(id);
   context.state.paymentWorkspace={possibleDuplicates:[{localId:'p1'}]};
-  context.selectPaymentWorkspace=jest.fn();
+  context.openPaymentMatchSuggestion=jest.fn();
   await context.openQuickBooksMatchModal('p1');
   expect(modal.innerHTML).toContain('Review payment match');
   expect(modal.innerHTML).not.toContain('Link selected');
   button.click();
-  expect(context.selectPaymentWorkspace).toHaveBeenCalledWith('duplicates','p1');
+  expect(context.openPaymentMatchSuggestion).toHaveBeenCalledWith('p1');
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
