@@ -1,5 +1,6 @@
 const {createHash} = require('crypto');
 const credits = require('./payment-credit-values');
+const {MAX_MATCH_DAYS, paymentDayDistance} = require('./payment-match-dates');
 
 const cents = n => Math.round(n * 100);
 const posted = p => !p.postingStatus || p.postingStatus === 'posted';
@@ -38,13 +39,18 @@ function candidates(payments) {
     const total = root.quickBooks.parentPaymentTotal ?? root.quickBooks.allocationTotal ?? root.amount;
     if (parts.reduce((sum,p) => sum + cents(p.amount),0) !== cents(total)) continue;
     const imported = parts.map(evidence).sort((a,b) => a.id.localeCompare(b.id));
+    const rentPeriods = new Set(parts.filter(p => (p.applyTo || 'rent') === 'rent' && p.periodMonth).map(p => p.periodMonth));
     for (const local of locals.get(key(root,total)) || []) {
+      const days = paymentDayDistance(root.date, local.date);
+      if (!Number.isFinite(days) || days > MAX_MATCH_DAYS) continue;
+      if ((local.applyTo || 'rent') === 'rent' && local.periodMonth && rentPeriods.size
+        && (rentPeriods.size !== 1 || !rentPeriods.has(local.periodMonth))) continue;
       const localEvidence = evidence(local);
       const fingerprint = createHash('sha256').update(JSON.stringify([String(root.tenantId),localEvidence,imported])).digest('hex');
       if (local.duplicateReviews?.some(r => r.fingerprint === fingerprint && r.decision === 'separate')) continue;
       pairs.push({localId:String(local._id), importId:String(root._id), tenantId:String(root.tenantId),
         total, local:localEvidence, imported, fingerprint, hasCredit:localEvidence.credit || imported.some(p => p.credit),
-        days:Math.abs(Date.parse(root.date) - Date.parse(local.date)) / 86400000});
+        days});
     }
   }
   return pairs.sort((a,b) => a.days - b.days);
@@ -60,7 +66,6 @@ function register(context) {
       if (![localId,importId,propertyId].every(v => typeof v === 'string' && /^[a-f\d]{24}$/i.test(v))
         || !['separate','duplicate'].includes(decision) || typeof fingerprint !== 'string'
         || typeof reason !== 'string' || reason.trim().length > 500) fail(400,'Select a valid pair and decision. Notes must be at most 500 characters.');
-      if (decision === 'separate' && !reason.trim()) fail(400,'Enter a reason to keep the payments separate.');
       session = await context.Payment.db.startSession();
       await session.withTransaction(async () => {
         const manager = await context.Manager.findById(req.profileManagerId).select('assignedProjects').session(session).lean();

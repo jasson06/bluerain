@@ -72,10 +72,24 @@ test('confirmation retains both allocation rows, counts the deposit once and is 
   expect(tenant.save).toHaveBeenCalledTimes(1);
 });
 
+test('recurring rent suggestions require nearby posting dates and no conflicting applied month',()=>{
+  const {root,child,local}=fixture();
+  for(const p of [root,child]) Object.assign(p,{date:new Date('2026-11-05T23:59:00Z'),applyTo:'rent',periodMonth:'2026-11'});
+  const collection=(n,date,periodMonth)=>({...local,_id:id(n),date,applyTo:'rent',periodMonth});
+  const eligible=collection(20,'2026-10-16','2026-11');
+  const noPeriod=collection(21,'2026-11-07','');
+  const rows=[root,child,eligible,noPeriod,
+    collection(22,'2025-11-03','2025-11'),collection(23,'2025-10-03',''),
+    collection(24,'2026-11-04','2026-03'),collection(25,'2026-10-15','2026-11'),
+    collection(26,'bad-date','2026-11'),collection(27,null,'2026-11')];
+  expect(candidates(rows).map(p=>[p.localId,p.days])).toEqual([[noPeriod._id,2],[eligible._id,20]]);
+  child.periodMonth='2026-10';
+  expect(candidates([root,child,eligible])).toEqual([]);
+});
+
 test('keeping separate suppresses only unchanged evidence and does not touch balances',async()=>{
   const {submit,local,child,rows,tenant}=setup();
-  expect((await submit('separate',{reason:undefined})).status).toHaveBeenCalledWith(400);
-  expect((await submit('separate')).json).toHaveBeenCalledWith({success:true});
+  expect((await submit('separate',{reason:undefined})).json).toHaveBeenCalledWith({success:true});
   expect(local.postingStatus).not.toBe('voided');
   expect(tenant.save).not.toHaveBeenCalled();
   expect(candidates(rows)).toEqual([]);
@@ -156,10 +170,8 @@ test.each(['duplicate','separate'])('floating review submits %s for the selected
   expect(dialog.hidePopover).not.toHaveBeenCalled();
   await form.onsubmit(event);
   expect(JSON.parse(ctx.fetch.mock.calls[1][1].body)).toMatchObject({importId:second.importId,fingerprint:second.fingerprint,decision});
-  if(decision==='duplicate'){
-    expect(ctx.window.prompt).not.toHaveBeenCalled();
-    expect(JSON.parse(ctx.fetch.mock.calls[1][1].body)).not.toHaveProperty('reason');
-  }
+  expect(ctx.window.prompt).not.toHaveBeenCalled();
+  expect(JSON.parse(ctx.fetch.mock.calls[1][1].body)).not.toHaveProperty('reason');
   expect(dialog.hidePopover).toHaveBeenCalledTimes(1);
   expect(state).toMatchObject({paymentPage:2,paymentWorkspaceTab:'transactions'});
   expect(pane).toEqual({scrollTop:480,scrollLeft:20});

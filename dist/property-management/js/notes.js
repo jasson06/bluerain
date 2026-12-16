@@ -728,9 +728,6 @@ function openPaymentMatchSuggestion(paymentId) {
    e.preventDefault();
    const button=e.submitter;
    if(saving||!button||!button.value)return;
-   const reason=button.value==='separate'?window.prompt('Why should these payments stay separate?'):'';
-   if(reason===null)return;
-   if(button.value==='separate'&&(!reason.trim()||reason.trim().length>500)){alert.textContent='Enter a reason of 1–500 characters to keep the payments separate.';return;}
    if(state.currentProperty?._id!==propertyId){alert.textContent='The selected property changed. Close this review.';return;}
    const pair=pairs[Number(button.dataset.pair)];
    const scrollPane=()=>document.querySelector('#paymentsList > .table-responsive');
@@ -740,7 +737,7 @@ function openPaymentMatchSuggestion(paymentId) {
    controls.forEach(b=>b.disabled=true);
    alert.textContent='';
    try {
-     await savePaymentMatchDecision(propertyId,pair,button.value,reason);
+     await savePaymentMatchDecision(propertyId,pair,button.value);
      dialog.hidePopover();
      if(state.currentProperty?._id===propertyId){
        const refreshed=scrollPane();
@@ -776,17 +773,14 @@ async function decidePaymentDuplicate(index,decision) {
  const propertyId=state.currentProperty._id,pair=state.paymentWorkspace?.possibleDuplicates?.[index];
  if(!pair)return showNotification('Refresh and review the pair again.','error');
  if(decision==='duplicate'&&!window.confirm('Match these payments? The QuickBooks receipt will count once and the local posting will stay in history.'))return;
- const reason=decision==='separate'?window.prompt('Keep both payments posted? Enter the reason these are separate receipts.'):'';
- if(reason===null)return;
- if(decision==='separate'&&(!reason.trim()||reason.trim().length>500))return showNotification('Enter a reason of 1–500 characters.','error');
- try {await savePaymentMatchDecision(propertyId,pair,decision,reason.trim());}
+ try {await savePaymentMatchDecision(propertyId,pair,decision);}
  catch(error){showNotification(error.message,'error');}
 }
 
-async function savePaymentMatchDecision(propertyId,pair,decision,reason) {
+async function savePaymentMatchDecision(propertyId,pair,decision) {
    const response=await fetch(`${API_URL}/properties/${propertyId}/quickbooks/payment-workspace/duplicate-review`,{
      method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${localStorage.getItem('token')||''}`},
-     body:JSON.stringify({localId:pair.localId,importId:pair.importId,fingerprint:pair.fingerprint,decision,...(reason.trim()?{reason:reason.trim()}:{})})
+     body:JSON.stringify({localId:pair.localId,importId:pair.importId,fingerprint:pair.fingerprint,decision})
    });
    const result=await response.json();
    if(!response.ok)throw new Error(result.message||result.error||'Unable to save review');

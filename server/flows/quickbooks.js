@@ -3,6 +3,7 @@
 module.exports = function createFlow(serverContext) {
 const paymentBalances = require('../payment-balances')(serverContext);
 const invoicePeriods = require('../quickbooks-invoice-periods')(serverContext);
+const {MAX_MATCH_DAYS, paymentDayDistance} = require('../payment-match-dates');
 
 function encryptQbSecret(value) { const iv=serverContext.crypto.randomBytes(12),cipher=serverContext.crypto.createCipheriv('aes-256-gcm',serverContext.QB_TOKEN_KEY,iv);const encrypted=Buffer.concat([cipher.update(String(value),'utf8'),cipher.final()]);return `${iv.toString('base64url')}.${cipher.getAuthTag().toString('base64url')}.${encrypted.toString('base64url')}`; }
 
@@ -119,10 +120,8 @@ function matchTenantForQuickBooksPaymentRecord(record, tenants = [], unitById = 
 
 function paymentMatchesQuickBooksRecord(payment, record, tenants, unitById, connectionId) {
   if (!record?.id || record.periodError || payment?.postingStatus === 'voided') return false;
-  if (!record.txnDate || !payment.date) return false;
-  const recordDate = (0, serverContext.normalizeQbPaymentDate)(record.txnDate);
-  const paymentDate = (0, serverContext.normalizeQbPaymentDate)(payment.date);
-  if (!recordDate || !paymentDate || Math.abs(Date.parse(recordDate) - Date.parse(paymentDate)) > 20 * 24 * 60 * 60 * 1000) return false;
+  const days = paymentDayDistance(record.txnDate, payment.date);
+  if (!Number.isFinite(days) || days > MAX_MATCH_DAYS) return false;
   if ((0, serverContext.normalizeQbPaymentAmount)(record.totalAmt) !== (0, serverContext.normalizeQbPaymentAmount)(payment.amount)) return false;
   if (record.invoiceId && payment.periodMonth && record.periodMonth !== payment.periodMonth) return false;
   const tenant = (0, serverContext.matchTenantForQuickBooksPaymentRecord)(record, tenants, unitById, connectionId, {matchPostedPayment: true});

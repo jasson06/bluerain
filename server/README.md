@@ -34,9 +34,12 @@ an imported or already-synced receipt for the same tenant and total. The
 above it when space is limited). Compare the receipts and confirm the match
 or keep them separate without leaving the payment list. The Match dialog offers
 this action separately from linking an unused
-QuickBooks transaction. Split receipts are reviewed as a whole. Dates sort
-the list; they do not prove a match.
-Only **Keep separate** requires a reason. Confirmation
+QuickBooks transaction. Suggestions require posting dates within 20 calendar
+days in either direction and list the closest first. When both sides specify
+an applied rent month, it must agree across the receipt's rent allocations.
+A missing month does not bypass the date window. Split receipts are reviewed
+as a whole.
+**Keep separate** dismisses the unchanged suggestion without asking for a reason or changing either balance. Confirmation
 voids only the local posting, keeps its history and the imported allocations,
 and refreshes the ledger in one MongoDB transaction. It does not write to
 QuickBooks. After confirmation the Payments list and Tenant Balance Sheet
@@ -44,7 +47,7 @@ payment history (including its PDF export) show the QuickBooks-linked receipt
 and its allocations, not the superseded local posting. The original
 collection date, method and note remain available in **Payment matches > Match history**.
 Credit dependencies must be resolved first. Match history shows
-the decision, manager, reason, date and both ledger IDs.
+the decision, manager, date, both ledger IDs and any previously recorded reason.
 
 ## Tenant transfers
 
