@@ -1612,6 +1612,7 @@ leaseRenewal: { type: String, enum: ['renew', 'terminate'], default: 'renew' },
   leaseStart: Date,
   leaseEnd: Date,
   leaseHistory: [{
+    tenantForm: mongoose.Schema.Types.Mixed,
     leaseStart: {type:Date,required:true},
     leaseEnd: {type:Date,required:true},
     recordedAt: {type:Date,default:Date.now},

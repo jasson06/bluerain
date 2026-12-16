@@ -2366,10 +2366,16 @@ body.dark-theme .tenants-list {
 }
 
 .tenant-card-note-bubble {
+    background: #ecfdf5;
+    border: 1px solid #bbf7d0;
     position: relative;
     padding: 8px 52px 8px 10px;
     border-radius: 8px;
 }
+.tenant-card-note-bubble[data-author-role="tenant"] { background: #eff6ff; border-color: #bfdbfe; }
+.tenant-note-byline { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: .8rem; font-weight: 700; color: #0f172a; }
+.tenant-note-byline span:last-child { font-weight: 500; color: #64748b; }
+.tenant-note-body { margin-top: 3px; font-size: .84rem; color: #475569; white-space: pre-line; }
 
 .tenant-card-note-delete {
     position: absolute;
@@ -2573,6 +2579,15 @@ body.dark-theme .tenant-actions {
 }
 .tenant-detail-row span {
     display: inline-block;
+}
+.tenant-total-rent {
+    font-weight: 700;
+    color: var(--pm-link, #217dbb);
+    font-size: 1.08em;
+    letter-spacing: .5px;
+    background: var(--pm-info-bg, #eaf6ff);
+    padding: 3px 12px;
+    border-radius: 12px;
 }
 .tenant-detail-value {
     color: #888;

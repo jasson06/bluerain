@@ -311,6 +311,25 @@ describe('tenant lease history controls', () => {
         expect(tenant.baseRent).toBe(900);
     });
 
+    test('a renewal history entry opens the archived form read-only and leaves live editing available', async () => {
+        const {context,tenant,fields,form} = setupPortfolioTenantForms();
+        tenant.leaseHistory = [{_id:'lease-a',tenantForm:{...tenant,name:'Former name',unitId:'old-unit',baseRent:700}}];
+        expect(context.renderTenantLeaseHistory(tenant)).toContain('openTenantForm(this.dataset.tenantId,this.dataset.leaseId)');
+        await context.openTenantForm(tenant._id,'lease-a');
+        expect(context.openModal).toHaveBeenCalledWith('addTenantModal');
+        expect(fields.tenantName.value).toBe('Former name');
+        expect(fields.baseRent.value).toBe(700);
+        expect(fields.tenantUnit.innerHTML).toContain('old-unit');
+        expect(fields.tenantFormFields.disabled).toBe(true);
+        expect(form.querySelector().disabled).toBe(true);
+        await form.onsubmit({preventDefault:jest.fn()});
+        expect(context.fetch).not.toHaveBeenCalled();
+        await context.editTenant(tenant._id);
+        expect(fields.tenantName.value).toBe(tenant.name);
+        expect(fields.tenantFormFields.disabled).toBe(false);
+        expect(form.querySelector().disabled).toBe(false);
+    });
+
     test('portfolio termination reviews and saves the correct tenant without changing selected property', async () => {
         const {context,fields,terminationModal} = setupPortfolioTenantForms();
         context.computeExpectedRentForMonth = jest.fn(() => 900);

@@ -526,9 +526,9 @@ function addLeaseHolderField(holder = {}) {
     const holderDiv = document.createElement('div');
     holderDiv.className = 'lease-holder-row';
     holderDiv.innerHTML = `
-        <input type="text" class="lease-holder-name" placeholder="Full Name" value="${holder.name || ''}" required>
-        <input type="tel" class="lease-holder-phone" placeholder="Phone" value="${holder.phone || ''}">
-        <input type="email" class="lease-holder-email" placeholder="Email" value="${holder.email || ''}">
+        <input type="text" class="lease-holder-name" placeholder="Full Name" value="${escapeHtml(holder.name || '')}" required>
+        <input type="tel" class="lease-holder-phone" placeholder="Phone" value="${escapeHtml(holder.phone || '')}">
+        <input type="email" class="lease-holder-email" placeholder="Email" value="${escapeHtml(holder.email || '')}">
         <button type="button" class="btn-icon lease-holder-remove" title="Remove" onclick="removeLeaseHolderField(this)">
             <i class="fas fa-times"></i>
         </button>

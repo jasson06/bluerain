@@ -118,20 +118,20 @@ function getAnnouncementStatusMeta(item) {
         return {
             key: 'scheduled',
             label: 'Scheduled',
-            style: 'background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;'
+            style: 'background:var(--pm-info-bg, #eff6ff);color:var(--pm-link, #1d4ed8);border:1px solid var(--pm-line, #bfdbfe);'
         };
     }
     if (lifecycle === 'expired') {
         return {
             key: 'expired',
             label: 'Expired',
-            style: 'background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;'
+            style: 'background:var(--pm-danger-bg, #fef2f2);color:var(--pm-danger-text, #b91c1c);border:1px solid var(--pm-line, #fecaca);'
         };
     }
     return {
         key: 'active',
         label: 'Active',
-        style: 'background:#ecfdf3;color:#15803d;border:1px solid #bbf7d0;'
+        style: 'background:var(--pm-success-bg, #ecfdf3);color:var(--pm-success-text, #15803d);border:1px solid var(--pm-line, #bbf7d0);'
     };
 }
 
@@ -262,8 +262,8 @@ function updateAnnouncementTargetSelectionStyles() {
     container.querySelectorAll('[data-announcement-tenant-row]').forEach(row => {
         const checkbox = row.querySelector('input[type="checkbox"][data-announcement-tenant-id]');
         const isChecked = Boolean(checkbox?.checked);
-        row.style.border = isChecked ? '1px solid #93c5fd' : '1px solid #e2e8f0';
-        row.style.background = isChecked ? '#eff6ff' : '#ffffff';
+        row.style.border = isChecked ? '1px solid var(--pm-link, #93c5fd)' : '1px solid var(--pm-line, #e2e8f0)';
+        row.style.background = isChecked ? 'var(--pm-info-bg, #eff6ff)' : 'var(--pm-panel, #ffffff)';
     });
 }
 
@@ -327,14 +327,14 @@ function renderAnnouncementsSummaryCards(announcements) {
         }
     });
     const cards = [
-        { label: 'Active', value: counts.active, accent: '#16a34a', bg: '#ecfdf3' },
-        { label: 'Scheduled', value: counts.scheduled, accent: '#2563eb', bg: '#eff6ff' },
-        { label: 'Expired', value: counts.expired, accent: '#dc2626', bg: '#fef2f2' },
-        { label: 'Targeted', value: counts.targeted, accent: '#7c3aed', bg: '#f5f3ff' }
+        { label: 'Active', value: counts.active, accent: 'var(--pm-success-text, #16a34a)', bg: 'var(--pm-success-bg, #ecfdf3)' },
+        { label: 'Scheduled', value: counts.scheduled, accent: 'var(--pm-link, #2563eb)', bg: 'var(--pm-info-bg, #eff6ff)' },
+        { label: 'Expired', value: counts.expired, accent: 'var(--pm-danger-text, #dc2626)', bg: 'var(--pm-danger-bg, #fef2f2)' },
+        { label: 'Targeted', value: counts.targeted, accent: 'var(--pm-link, #7c3aed)', bg: 'var(--pm-raised, #f5f3ff)' }
     ];
     container.innerHTML = cards.map(card => `
         <div style="padding:12px 14px;border-radius:14px;background:${card.bg};border:1px solid rgba(226,232,240,0.95);box-shadow:0 6px 18px rgba(15,23,42,0.04);">
-            <div style="font-size:0.76rem;text-transform:uppercase;letter-spacing:0.08em;color:#64748b;font-weight:800;">${card.label}</div>
+            <div style="font-size:0.76rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--pm-muted, #64748b);font-weight:800;">${card.label}</div>
             <div style="margin-top:6px;font-size:1.5rem;font-weight:800;color:${card.accent};">${card.value}</div>
         </div>
     `).join('');
@@ -344,9 +344,9 @@ function renderAnnouncementFilterButtons() {
     document.querySelectorAll('.announcement-filter-btn').forEach(button => {
         const filterValue = button.getAttribute('data-filter');
         const isActive = filterValue === state.announcementStatusFilter;
-        button.style.background = isActive ? '#0f172a' : '#ffffff';
-        button.style.color = isActive ? '#ffffff' : '#334155';
-        button.style.border = isActive ? '1px solid #0f172a' : '1px solid #cbd5e1';
+        button.style.background = isActive ? 'var(--pm-hover, #0f172a)' : 'var(--pm-panel, #ffffff)';
+        button.style.color = isActive ? '#ffffff' : 'var(--pm-ink, #334155)';
+        button.style.border = isActive ? '1px solid var(--pm-hover, #0f172a)' : '1px solid var(--pm-line, #cbd5e1)';
     });
 }
 
@@ -384,19 +384,19 @@ function renderAnnouncementsManager() {
     if (meta) {
         const filterLabel = filterValue.charAt(0).toUpperCase() + filterValue.slice(1);
         meta.innerHTML = `
-            <span style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#ffffff;border:1px solid #dbeafe;"><i class="fas fa-layer-group" style="color:#2563eb;"></i>${filteredAnnouncements.length} showing</span>
-            <span style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#ffffff;border:1px solid #e2e8f0;">Filter: ${filterLabel}</span>
+            <span style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:var(--pm-panel, #ffffff);border:1px solid var(--pm-line, #dbeafe);"><i class="fas fa-layer-group" style="color:var(--pm-link, #2563eb);"></i>${filteredAnnouncements.length} showing</span>
+            <span style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:var(--pm-panel, #ffffff);border:1px solid var(--pm-line, #e2e8f0);">Filter: ${filterLabel}</span>
         `;
     }
 
     if (!allAnnouncements.length) {
         resetAnnouncementForm();
-        list.innerHTML = '<div style="padding:18px;border:1px dashed #cbd5e1;border-radius:12px;color:#64748b;font-size:0.88rem;background:#fff;">No announcements yet. Use the composer to publish your first notice.</div>';
+        list.innerHTML = '<div style="padding:18px;border:1px dashed var(--pm-line, #cbd5e1);border-radius:12px;color:var(--pm-muted, #64748b);font-size:0.88rem;background:var(--pm-panel, #fff);">No announcements yet. Use the composer to publish your first notice.</div>';
         return;
     }
 
     if (!filteredAnnouncements.length) {
-        list.innerHTML = '<div style="padding:18px;border:1px dashed #cbd5e1;border-radius:12px;color:#64748b;font-size:0.88rem;background:#fff;">No announcements match the current filters.</div>';
+        list.innerHTML = '<div style="padding:18px;border:1px dashed var(--pm-line, #cbd5e1);border-radius:12px;color:var(--pm-muted, #64748b);font-size:0.88rem;background:var(--pm-panel, #fff);">No announcements match the current filters.</div>';
         return;
     }
 
@@ -407,19 +407,19 @@ function renderAnnouncementsManager() {
         const categoryLabel = getAnnouncementCategoryLabel(item.category);
         const targetNames = getAnnouncementTargetNames(item);
         const targetPreview = targetNames.length ? targetNames.slice(0, 4).map(name => `
-            <span style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-size:0.75rem;border:1px solid #bfdbfe;">${escapeHtml(name)}</span>
-        `).join('') : '<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:999px;background:#f8fafc;color:#475569;font-size:0.75rem;border:1px solid #e2e8f0;">All tenants</span>';
-        const extraTargets = targetNames.length > 4 ? `<span style="font-size:0.75rem;color:#64748b;">+${targetNames.length - 4} more</span>` : '';
+            <span style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:999px;background:var(--pm-info-bg, #eff6ff);color:var(--pm-link, #1d4ed8);font-size:0.75rem;border:1px solid var(--pm-line, #bfdbfe);">${escapeHtml(name)}</span>
+        `).join('') : '<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:999px;background:var(--pm-raised, #f8fafc);color:var(--pm-muted, #475569);font-size:0.75rem;border:1px solid var(--pm-line, #e2e8f0);">All tenants</span>';
+        const extraTargets = targetNames.length > 4 ? `<span style="font-size:0.75rem;color:var(--pm-muted, #64748b);">+${targetNames.length - 4} more</span>` : '';
         return `
-            <div style="display:grid;gap:10px;padding:14px 16px;border:1px solid #dbeafe;border-radius:14px;background:#ffffff;box-shadow:0 8px 22px rgba(15,23,42,0.05);">
+            <div style="display:grid;gap:10px;padding:14px 16px;border:1px solid var(--pm-line, #dbeafe);border-radius:14px;background:var(--pm-panel, #ffffff);box-shadow:0 8px 22px rgba(15,23,42,0.05);">
                 <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">
                     <div style="display:grid;gap:6px;min-width:0;">
                         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                            <strong style="font-size:1rem;color:#0f172a;">${item.pinned ? '<i class="fas fa-thumbtack" style="color:#2563eb;margin-right:5px;"></i>' : ''}${escapeHtml(item.title)}</strong>
+                            <strong style="font-size:1rem;color:var(--pm-ink, #0f172a);">${item.pinned ? '<i class="fas fa-thumbtack" style="color:var(--pm-link, #2563eb);margin-right:5px;"></i>' : ''}${escapeHtml(item.title)}</strong>
                             <span style="display:inline-flex;align-items:center;padding:4px 8px;border-radius:999px;font-size:0.74rem;font-weight:700;${statusMeta.style}">${statusMeta.label}</span>
-                            <span style="display:inline-flex;align-items:center;padding:4px 8px;border-radius:999px;font-size:0.74rem;font-weight:700;background:#f8fafc;color:#334155;border:1px solid #e2e8f0;">${categoryLabel}</span>
+                            <span style="display:inline-flex;align-items:center;padding:4px 8px;border-radius:999px;font-size:0.74rem;font-weight:700;background:var(--pm-raised, #f8fafc);color:var(--pm-ink, #334155);border:1px solid var(--pm-line, #e2e8f0);">${categoryLabel}</span>
                         </div>
-                        <div style="font-size:0.88rem;color:#475569;white-space:pre-line;">${escapeHtml(item.message)}</div>
+                        <div style="font-size:0.88rem;color:var(--pm-muted, #475569);white-space:pre-line;">${escapeHtml(item.message)}</div>
                     </div>
                     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                         <button type="button" class="btn-secondary" onclick="editAnnouncement('${item._id}')"><i class="fas fa-pen"></i> Edit</button>
@@ -427,15 +427,15 @@ function renderAnnouncementsManager() {
                     </div>
                 </div>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
-                    <div style="padding:10px 12px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
-                        <div style="font-size:0.74rem;text-transform:uppercase;letter-spacing:0.08em;color:#94a3b8;font-weight:800;">Audience</div>
-                        <div style="margin-top:6px;font-weight:700;color:#0f172a;">${escapeHtml(audienceSummary)}</div>
+                    <div style="padding:10px 12px;border-radius:12px;background:var(--pm-raised, #f8fafc);border:1px solid var(--pm-line, #e2e8f0);">
+                        <div style="font-size:0.74rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--pm-muted, #94a3b8);font-weight:800;">Audience</div>
+                        <div style="margin-top:6px;font-weight:700;color:var(--pm-ink, #0f172a);">${escapeHtml(audienceSummary)}</div>
                         <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">${targetPreview}${extraTargets}</div>
                     </div>
-                    <div style="padding:10px 12px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
-                        <div style="font-size:0.74rem;text-transform:uppercase;letter-spacing:0.08em;color:#94a3b8;font-weight:800;">Timing</div>
-                        <div style="margin-top:6px;font-weight:700;color:#0f172a;">${escapeHtml(scheduleSummary)}</div>
-                        <div style="margin-top:6px;font-size:0.78rem;color:#64748b;">Created by ${escapeHtml(item.createdBy || 'Management')} on ${new Date(item.createdAt).toLocaleDateString()}</div>
+                    <div style="padding:10px 12px;border-radius:12px;background:var(--pm-raised, #f8fafc);border:1px solid var(--pm-line, #e2e8f0);">
+                        <div style="font-size:0.74rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--pm-muted, #94a3b8);font-weight:800;">Timing</div>
+                        <div style="margin-top:6px;font-weight:700;color:var(--pm-ink, #0f172a);">${escapeHtml(scheduleSummary)}</div>
+                        <div style="margin-top:6px;font-size:0.78rem;color:var(--pm-muted, #64748b);">Created by ${escapeHtml(item.createdBy || 'Management')} on ${new Date(item.createdAt).toLocaleDateString()}</div>
                     </div>
                 </div>
             </div>
@@ -449,18 +449,18 @@ function populateAnnouncementTenantSelect(selectedTenantIds = []) {
     const tenants = state.tenants || [];
     const selectedSet = new Set((selectedTenantIds || []).map(id => String(id)));
     if (!tenants.length) {
-        container.innerHTML = '<div style="padding:10px;border:1px dashed #e2e8f0;border-radius:8px;color:#64748b;font-size:0.82rem;">No tenants available for this property.</div>';
+        container.innerHTML = '<div style="padding:10px;border:1px dashed var(--pm-line, #e2e8f0);border-radius:8px;color:var(--pm-muted, #64748b);font-size:0.82rem;">No tenants available for this property.</div>';
         return;
     }
     container.innerHTML = tenants.map(tenant => {
         const tenantId = String(tenant._id || '');
         const label = `${tenant.name}${tenant.unitId?.number ? ` - Unit ${tenant.unitId.number}` : ''}`;
         return `
-            <label data-announcement-tenant-row="${tenantId}" style="display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:8px;border:1px solid ${selectedSet.has(tenantId) ? '#93c5fd' : '#e2e8f0'};background:${selectedSet.has(tenantId) ? '#eff6ff' : '#ffffff'};cursor:pointer;">
+            <label data-announcement-tenant-row="${tenantId}" style="display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:8px;border:1px solid ${selectedSet.has(tenantId) ? 'var(--pm-link, #93c5fd)' : 'var(--pm-line, #e2e8f0)'};background:${selectedSet.has(tenantId) ? 'var(--pm-info-bg, #eff6ff)' : 'var(--pm-panel, #ffffff)'};cursor:pointer;">
                 <input type="checkbox" data-announcement-tenant-id="${tenantId}" value="${tenantId}" ${selectedSet.has(tenantId) ? 'checked' : ''} style="margin-top:2px;">
                 <span style="display:grid;gap:2px;">
-                    <span style="font-size:0.84rem;font-weight:600;color:#0f172a;">${escapeHtml(tenant.name || 'Tenant')}</span>
-                    <span style="font-size:0.75rem;color:#64748b;">${escapeHtml(tenant.unitId?.number ? `Unit ${tenant.unitId.number}` : 'No unit assigned')}</span>
+                    <span style="font-size:0.84rem;font-weight:600;color:var(--pm-ink, #0f172a);">${escapeHtml(tenant.name || 'Tenant')}</span>
+                    <span style="font-size:0.75rem;color:var(--pm-muted, #64748b);">${escapeHtml(tenant.unitId?.number ? `Unit ${tenant.unitId.number}` : 'No unit assigned')}</span>
                 </span>
             </label>`;
     }).join('');

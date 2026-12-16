@@ -38,18 +38,16 @@ function renderTenantNoteAttachments(tenantId, note) {
 }
 
 function renderTenantCardNotes(tenantId, notes) {
-    if (!notes.length) return '<div style="font-size:0.84rem;color:#64748b;padding:8px;border:1px dashed #cbd5e1;border-radius:8px;background:#fff;">No notes yet. Start the conversation below.</div>';
+    if (!notes.length) return '<div class="maintenance-updates-empty">No notes yet. Start the conversation below.</div>';
     return notes.slice().sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0)).slice(-8).map(note => {
         const noteId = note._id || '';
         const author = note.authorName || note.createdByName || note.managerName || note.createdBy || note.managerId || (note.authorRole === 'tenant' ? 'Tenant' : 'Management');
         const timestamp = note.createdAt ? new Date(note.createdAt).toLocaleString('en-US') : '';
-        const border = note.authorRole === 'tenant' ? '#bfdbfe' : '#bbf7d0';
-        const background = note.authorRole === 'tenant' ? '#eff6ff' : '#ecfdf5';
         const deleteButton = noteId ? `<button type="button" class="tenant-card-note-delete" data-tenant-id="${escapeHtml(tenantId)}" data-note-id="${escapeHtml(noteId)}" onclick="deleteTenantCardNote(this.dataset.tenantId, this.dataset.noteId, event)" title="Delete note" aria-label="Delete note"><i class="fas fa-trash" aria-hidden="true"></i></button>` : '';
-        return `<div class="tenant-card-note" data-note-id="${escapeHtml(noteId)}"><div class="tenant-card-note-bubble" style="border:1px solid ${border};background:${background};">
+        return `<div class="tenant-card-note" data-note-id="${escapeHtml(noteId)}"><div class="tenant-card-note-bubble" data-author-role="${note.authorRole === 'tenant' ? 'tenant' : 'office'}">
             ${renderTenantNoteEditButton(tenantId, noteId)}${deleteButton}
-            <div style="font-weight:700;font-size:0.8rem;color:#0f172a;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;"><span>${escapeHtml(author)}</span><span style="font-weight:500;color:#64748b;">${escapeHtml(timestamp)}</span></div>
-            <div data-tenant-note-text data-tenant-id="${escapeHtml(tenantId)}" data-note-id="${escapeHtml(noteId)}" style="font-size:0.84rem;color:#475569;margin-top:3px;white-space:pre-line;">${escapeHtml(note.text || note.note || note.content || '')}</div>
+            <div class="tenant-note-byline"><span>${escapeHtml(author)}</span><span>${escapeHtml(timestamp)}</span></div>
+            <div class="tenant-note-body" data-tenant-note-text data-tenant-id="${escapeHtml(tenantId)}" data-note-id="${escapeHtml(noteId)}">${escapeHtml(note.text || note.note || note.content || '')}</div>
             ${renderTenantNoteAttachments(tenantId, note)}
         </div></div>`;
     }).join('');

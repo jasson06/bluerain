@@ -1,0 +1,155 @@
+body.dark-theme {
+    color-scheme: dark;
+    --pm-panel: #102a3c;
+    --pm-raised: #19394b;
+    --pm-hover: #254c65;
+    --pm-line: #456477;
+    --pm-ink: #e0f1f8;
+    --pm-muted: #b0c6d3;
+    --pm-link: #8bdcff;
+    --pm-info-bg: #163c58;
+    --pm-success-bg: #163f39;
+    --pm-success-text: #94ebc7;
+    --pm-danger-bg: #492d38;
+    --pm-danger-text: #ffb5ad;
+}
+
+body.dark-theme > .container { background: transparent; }
+body.dark-theme :is(#recurringCalendarFull, #applicationsSearchSuggestions, #invitesSearchSuggestions,
+    #paymentSearchSuggestions, #portfolioDetailsSearchSuggestions, #portfolioTenantsSearchSuggestions,
+    #applicationsActionsMenu, #invitesActionsMenu) {
+    background: var(--pm-panel) !important;
+    color: var(--pm-ink);
+    border-color: var(--pm-line) !important;
+}
+body.dark-theme :is(#editApplicationBtn, #editInviteBtn) { color: var(--pm-ink) !important; }
+body.dark-theme :is(#deleteApplicationBtn, #deleteInviteBtn) { color: var(--pm-danger-text) !important; }
+body.dark-theme :is(.tab-count-badge, .tab-badge, .lease-badge, .top-tools-count.applications) {
+    background: var(--pm-info-bg) !important;
+    color: var(--pm-link) !important;
+}
+body.dark-theme :is(.lease-badge.active, .lease-badge.renew, .badge-success, .status-badge.completed,
+    .overview-ok, .portfolio-paid-status, .portfolio-health.good) {
+    background: var(--pm-success-bg) !important;
+    color: var(--pm-success-text) !important;
+}
+body.dark-theme :is(.lease-badge.terminated, .lease-badge.terminate, .badge-danger, .rent-badge.overdue,
+    .task-priority.urgent, .task-priority.high, .portfolio-health.danger) {
+    background: var(--pm-danger-bg) !important;
+    color: var(--pm-danger-text) !important;
+}
+body.dark-theme :is(.badge-warning, .lease-badge.pending, .rent-badge.due-soon, .top-tools-count.maintenance,
+    .overview-alert, .month-group-row td > span, .portfolio-health.warn) {
+    background: #503c21 !important;
+    color: #ffd597 !important;
+}
+
+/* Property and portfolio cards share these threads, including live updates. */
+body.dark-theme .maintenance-thread {
+    background: var(--pm-panel) !important;
+    border-color: var(--pm-line) !important;
+    color: var(--pm-ink);
+}
+body.dark-theme :is(.maintenance-update, .tenant-card-note-bubble) {
+    background: var(--pm-success-bg);
+    border-color: #397567;
+}
+body.dark-theme :is(.maintenance-update-tenant, .tenant-card-note-bubble[data-author-role="tenant"]) {
+    background: var(--pm-info-bg);
+    border-color: #446e90;
+}
+body.dark-theme :is(.maintenance-update-author, .tenant-note-byline, .maintenance-update-text, .tenant-note-body,
+    .notes-drawer-header h3, .rm-visit-heading, .portfolio-upcoming-strip > span, .overview-mini-stat strong) { color: var(--pm-ink); }
+body.dark-theme :is(.maintenance-update-author span, .tenant-note-byline span:last-child, .notes-drawer-timestamp,
+    .notes-drawer-header small, .tenant-note-attachment-selection, .tenant-note-edit, .notes-drawer-empty,
+    .rm-muted, .rm-save-login-hint, .documents-file-meta span, .documents-empty-row, .task-meta,
+    .portfolio-command-bar label, .portfolio-page-size, .property-kpi-label, .property-kpi-sub,
+    .equipment-summary, .property-field span:first-child, .pm-section-heading p) { color: var(--pm-muted); }
+body.dark-theme :is(.maintenance-updates-empty, .notes-drawer-bubble, .tenant-note-attach, .tenant-note-attachment,
+    .maintenance-update-action, .rm-date, .rm-entry-action, .marketing-gallery-view-all) {
+    background: var(--pm-raised);
+    border-color: var(--pm-line);
+    color: var(--pm-ink);
+}
+body.dark-theme :is(.maintenance-update-delete, .rm-entry-delete, .rm-error) { color: var(--pm-danger-text); }
+body.dark-theme .notes-drawer-loader { background: rgba(8, 29, 46, .8); }
+
+/* Classic card renderers and the shared component polish set inline/important colors. */
+body.dark-theme :is(.maintenance-card, .maintenance-description-card, .maintenance-vendor-suggestion-box,
+    .rm-history, .rm-expanded-row > td, .rm-history-dialog, .documents-table-wrapper, .document-card,
+    .document-menu-list, .tenant-lease-actions-menu, .new-dropdown-menu, #newMaintenanceDropdownMenu,
+    .tenant-announcements-manager, .announcement-panel, #announcementTargets,
+    #expenseMappingsPanel .expense-mapping-footer, #expenses .expense-mobile-totals,
+    .portfolio-upcoming-strip, .overview-mini-stat, .payment-row-voided) {
+    background: var(--pm-panel) !important;
+    border-color: var(--pm-line) !important;
+    color: var(--pm-ink);
+}
+body.dark-theme :is(.maintenance-thread > div:first-child:not(.rm-history), .maintenance-header strong,
+    .maintenance-inline-editor strong, .maintenance-inline-editor label,
+    .compact-maintenance-panel > div > span:not([class]), .maintenance-description-card,
+    .maintenance-vendor-option span, .unit-utilities-title, .tenant-section-title,
+    .tenant-name-button, .profile-form-section legend) { color: var(--pm-ink) !important; }
+body.dark-theme :is(.maintenance-thread .fa-comments, .maintenance-description-card > i,
+    .rm-status, .rm-date-invoice, .rm-qc-controls legend, .rm-save-login i) { color: var(--pm-link) !important; }
+body.dark-theme .maintenance-card .badge-info { background: var(--pm-info-bg) !important; color: var(--pm-link) !important; }
+body.dark-theme .maintenance-card .badge-info:has(.fa-exclamation-circle) { background: #503c21 !important; color: #ffd597 !important; }
+body.dark-theme :is(.rm-qc-controls, .rm-date:hover, .rm-date:has([aria-pressed="true"]),
+    .rm-open-history[aria-expanded="true"], .maintenance-vendor-option.is-active,
+    .document-menu[open] summary, .document-menu summary:hover, .document-menu-list button:hover,
+    .tenant-lease-actions[open] summary, .tenant-lease-actions-menu button:is(:hover, :focus-visible),
+    .documents-table tbody tr:hover, .portfolio-upcoming-strip button:not(.active):hover) {
+    background: var(--pm-hover) !important;
+    color: var(--pm-ink);
+}
+body.dark-theme .rm-date-title { color: var(--pm-success-text); }
+body.dark-theme .rm-attention { color: #ffd597; }
+body.dark-theme .rm-qc-badge { background: #503c21; border-color: #80643e; color: #ffd597; }
+body.dark-theme :is(.ec-error, .rm-entry-delete:hover) { background: var(--pm-danger-bg); color: var(--pm-danger-text); }
+body.dark-theme .ec-success { background: var(--pm-success-bg); color: var(--pm-success-text); }
+
+body.dark-theme :is(.pm-section-heading, .units-header, .tenants-header, .maintenance-header, .documents-header,
+    .payments-header, .tenant-balance-header, .portfolio-overview-header, .portfolio-details-header,
+    .portfolio-tasks-header, .portfolio-notes-header, .modal-header, .tenant-details-header) :is(h2,h3) {
+    color: var(--pm-ink) !important;
+}
+body.dark-theme :is(.btn-secondary, .overview-row-action, .panel-link, .overview-quick-actions button,
+    .portfolio-comparison-pagination button, .portfolio-comparison-pagination .portfolio-page-size,
+    .btn-add-lease-holder, .documents-file-icon, .icon-copy-btn) {
+    background: var(--pm-raised) !important;
+    border-color: var(--pm-line) !important;
+    color: var(--pm-link) !important;
+}
+body.dark-theme :is(.btn-secondary, .overview-row-action, .panel-link, .overview-quick-actions button,
+    .portfolio-comparison-pagination button, .btn-add-lease-holder):is(:hover, :focus-visible) {
+    background: var(--pm-hover) !important;
+}
+body.dark-theme :is(.tenant-tab-btn, .maintenance-tab-btn, .applications-tab-btn, .payment-workspace-tab):not(.active) {
+    color: var(--pm-muted) !important;
+}
+body.dark-theme :is(.tenant-tab-btn, .maintenance-tab-btn, .applications-tab-btn, .payment-workspace-tab):not(.active):hover {
+    background: var(--pm-hover) !important;
+}
+body.dark-theme :is(.maintenance-table, .documents-table, .overview-table, .payments-table, #applicationsTable, #invitesTable) {
+    background: var(--pm-panel) !important;
+}
+body.dark-theme :is(.maintenance-table, .documents-table, .overview-table, .payments-table, #applicationsTable, #invitesTable) th {
+    background: var(--pm-raised) !important;
+    color: var(--pm-muted) !important;
+}
+body.dark-theme :is(.month-group-row > td, .overview-chip, .portfolio-notes-link > span, .portfolio-tenant-notes-link > span) {
+    background: var(--pm-raised) !important;
+    color: var(--pm-ink) !important;
+}
+body.dark-theme :is(.payments-table, .overview-table) tbody tr:hover td { background: var(--pm-hover); }
+body.dark-theme tr:is([data-app-id], [data-invite-id], [data-tenant-id], [data-maint-id])[data-editing="true"] {
+    background: var(--pm-info-bg) !important;
+}
+body.dark-theme :is(.marketing-gallery-preview, .marketing-gallery-photo-handle, .rm-photo) { background: var(--pm-raised); }
+body.dark-theme #expenseMappingsPanel .expense-mapping-impact { background: var(--pm-info-bg); color: var(--pm-ink); }
+body.dark-theme #expenseMappingsPanel :is(td small, h4 span, [data-mapping-activity="with"] h4) { color: var(--pm-muted); }
+body.dark-theme :is(.description-editor .ql-toolbar button:hover, .description-editor .ql-toolbar button.ql-active) {
+    background: var(--pm-hover);
+}
+body.dark-theme .description-editor .ql-toolbar button.ql-active .ql-stroke { stroke: var(--pm-link); }
+body.dark-theme .description-editor .ql-toolbar button.ql-active .ql-fill { fill: var(--pm-link); }

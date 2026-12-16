@@ -59,7 +59,9 @@ function renderTenantLeaseHistory(tenant, showCommands = true) {
         const fees = (Number(lease.waterFee)||0)+(Number(lease.trashFee)||0)+(Number(lease.adminFee)||0)
             +(Number(lease.additionalFee?.amount)||0)+(lease.pets?.hasPets ? Number(lease.pets.monthlyRent)||0 : 0);
         const actions = lease._id ? `<details class="tenant-lease-actions"><summary aria-label="Lease actions" title="Lease actions"><i class="fas fa-ellipsis-vertical" aria-hidden="true"></i></summary><div class="tenant-lease-actions-menu"><button type="button" data-tenant-id="${escapeHtml(tenant._id)}" data-lease-id="${escapeHtml(lease._id)}" onclick="openTenantPriorLease(this.dataset.tenantId,this.dataset.leaseId)"><i class="fas fa-pen" aria-hidden="true"></i> Edit</button><button type="button" data-tenant-id="${escapeHtml(tenant._id)}" data-lease-id="${escapeHtml(lease._id)}" onclick="deleteTenantPriorLease(this.dataset.tenantId,this.dataset.leaseId,this)"><i class="fas fa-trash" aria-hidden="true"></i> Delete</button></div></details>` : '';
-        return `<div class="tenant-lease-history-entry"><div class="tenant-lease-history-entry-heading"><strong>${escapeHtml(formatDateDisplay(lease.leaseStart))} - ${escapeHtml(formatDateDisplay(lease.leaseEnd))}</strong>${actions}</div><span>Base rent: ${tenantCurrency(lease.baseRent)} / month</span><span>Recurring fees: ${tenantCurrency(fees)} / month</span></div>`;
+        const dates = `${escapeHtml(formatDateDisplay(lease.leaseStart))} - ${escapeHtml(formatDateDisplay(lease.leaseEnd))}`;
+        const entry = lease._id ? `<button type="button" class="overview-row-action" data-tenant-id="${escapeHtml(tenant._id)}" data-lease-id="${escapeHtml(lease._id)}" onclick="${lease.tenantForm ? 'openTenantForm' : 'openTenantPriorLease'}(this.dataset.tenantId,this.dataset.leaseId)" title="${lease.tenantForm ? 'View tenant form at renewal' : 'View saved lease terms only'}">${dates}</button>` : `<strong>${dates}</strong>`;
+        return `<div class="tenant-lease-history-entry"><div class="tenant-lease-history-entry-heading">${entry}${actions}</div><span>Base rent: ${tenantCurrency(lease.baseRent)} / month</span><span>Recurring fees: ${tenantCurrency(fees)} / month</span></div>`;
     }).join('');
     const renew = tenant.leaseStatus === 'terminated' ? '' : `<button type="button" class="overview-row-action" data-tenant-id="${escapeHtml(tenant._id)}" onclick="openTenantRenewal(this.dataset.tenantId)"><i class="fas fa-file-contract" aria-hidden="true"></i> Renew lease</button>`;
     const commands = showCommands ? `<div class="tenant-lease-history-heading">${renew}<button type="button" class="overview-row-action" data-tenant-id="${escapeHtml(tenant._id)}" onclick="openTenantPriorLease(this.dataset.tenantId)"><i class="fas fa-plus" aria-hidden="true"></i> Add previous lease</button></div>` : '';
@@ -180,6 +182,7 @@ async function refreshAfterTenantLeaseHistory(saved, propertyId, message) {
 
 // Reset car fields on form reset
 function resetTenantForm() {
+    setTenantFormHistorical(false);
     document.getElementById('addTenantForm').reset();
     // Clear dynamic lease holders
     populateLeaseHolders([]);
@@ -323,7 +326,7 @@ async function handleAddTenant(event) {
 
     // Check if we're in edit mode - if so, don't proceed
     const form = event.target;
-    if (form.dataset.editMode === 'true') {
+    if (form.dataset.editMode === 'true' || form.dataset.historical === 'true') {
         return;
     }
 
@@ -693,7 +696,7 @@ function renderTenants() {
                                 <div class="tenant-detail-row"><span>Total Fees:</span> <span style="font-weight:600; color:#2980b9;">$${additionalFees.toFixed(2)}</span></div>
                                 <div class="tenant-detail-row">
                                     <span>Total Rent:</span>
-                                    <span style="font-weight:700; color:#217dbb; font-size:1.08em; letter-spacing:0.5px; background:#eaf6ff; padding:3px 12px; border-radius:12px;">
+                                    <span class="tenant-total-rent">
                                         $${totalRent.toFixed(2)}
                                     </span>
                                 </div>
@@ -1040,7 +1043,7 @@ async function viewTenantDetails(tenantId) {
                         ${additionalFeesHtml}
                         <p style="margin-top:10px;">
                           <strong><i class="fas fa-calculator"></i> Total Rent:</strong>
-                          <span style="font-weight:700; color:#217dbb; font-size:1.08em; letter-spacing:0.5px; background:#eaf6ff; padding:3px 12px; border-radius:12px;">
+                          <span class="tenant-total-rent">
                             $${totalRent.toFixed(2)}
                           </span>
                         </p>
@@ -1109,14 +1112,31 @@ async function viewTenantDetails(tenantId) {
 }
 
 async function editTenant(tenantId) {
+    return openTenantForm(tenantId);
+}
+
+function setTenantFormHistorical(historical) {
+    const form = document.getElementById('addTenantForm');
+    form.dataset.historical = String(historical);
+    document.getElementById('tenantFormFields').disabled = historical;
+    document.getElementById('tenantFormHeading').textContent = historical ? 'Previous lease: tenant form at renewal' : 'Add/Edit Tenant';
+    document.getElementById('tenantFormClose').textContent = historical ? 'Close' : 'Cancel';
+    const submit = form.querySelector('button[type="submit"]');
+    submit.hidden = historical;
+    submit.disabled = historical;
+}
+
+async function openTenantForm(tenantId, leaseId) {
     try {
-        const tenant = getWorkspaceTenantRecord(tenantId);
-        if (!tenant) throw new Error('Tenant not found');
+        const current = getWorkspaceTenantRecord(tenantId);
+        if (!current) throw new Error('Tenant not found');
+        const tenant = leaseId ? current.leaseHistory?.find(lease => String(lease._id) === String(leaseId))?.tenantForm : current;
+        if (!tenant) throw new Error('Historical tenant form not found');
         const propertyId = portfolioPropertyId(tenant);
         if (!propertyId) throw new Error('Tenant property not found');
         const portfolioMode = state.portfolioMode === true;
         let tenantUnits = state.units || [];
-        if (portfolioMode) {
+        if (portfolioMode && !leaseId) {
             const response = await fetch(`${API_URL}/properties/${propertyId}/units`);
             if (!response.ok) throw new Error('Unable to load tenant property units');
             const data = await response.json();
@@ -1151,7 +1171,7 @@ async function editTenant(tenantId) {
         // Additional Fee fields
         setVal('additionalFeeType', tenant.additionalFee?.type || '');
         setVal('additionalFeeLabel', tenant.additionalFee?.label || '');
-        setVal('additionalFeeAmount', tenant.additionalFee?.amount || '');
+        setVal('additionalFeeAmount', tenant.additionalFee?.amount ?? '');
         document.getElementById('additionalFeeType')?.dispatchEvent(new Event('change'));
 
         // Lease type sections
@@ -1188,11 +1208,11 @@ async function editTenant(tenantId) {
         if (petsCheckbox) petsCheckbox.checked = hasPets;
         const petDetailsDiv = document.getElementById('petDetails');
         if (petDetailsDiv) petDetailsDiv.style.display = hasPets ? 'block' : 'none';
-        setVal('petCount', tenant.pets?.count || '');
-        setVal('petFee', tenant.pets?.fee || '');
-        setVal('petNonRefundableFee', tenant.pets?.nonRefundableFee || '');
-        setVal('petMonthlyRent', tenant.pets?.monthlyRent || '');
-        setVal('petDepositIncrease', tenant.pets?.depositIncrease || '');
+        setVal('petCount', tenant.pets?.count ?? '');
+        setVal('petFee', tenant.pets?.fee ?? '');
+        setVal('petNonRefundableFee', tenant.pets?.nonRefundableFee ?? '');
+        setVal('petMonthlyRent', tenant.pets?.monthlyRent ?? '');
+        setVal('petDepositIncrease', tenant.pets?.depositIncrease ?? '');
         updatePetFields();
         if (tenant.pets && Array.isArray(tenant.pets.details)) {
             tenant.pets.details.forEach((pet, i) => {
@@ -1236,18 +1256,32 @@ async function editTenant(tenantId) {
         }
 
         const propertySelect = document.getElementById('tenantProperty');
-        if (propertySelect && portfolioMode) {
-            propertySelect.innerHTML = (state.properties || []).map(property => `<option value="${escapeHtml(property._id)}">${escapeHtml(property.name)}</option>`).join('');
-            propertySelect.value = propertyId;
-            propertySelect.disabled = true;
-        } else if (propertySelect) propertySelect.disabled = false;
-        renderTenantUnitOptions(tenantUnits, tenant.unitId);
+        if (leaseId) {
+            const property = (state.properties || []).find(item => String(item._id) === propertyId);
+            propertySelect.innerHTML = `<option value="${escapeHtml(propertyId)}">${escapeHtml(property?.name || propertyId)}</option>`;
+            const unitId = String(tenant.unitId || '');
+            const unit = [...tenantUnits,...(state.allUnits || [])].find(item => String(item._id) === unitId);
+            document.getElementById('tenantUnit').innerHTML = `<option value="${escapeHtml(unitId)}">${escapeHtml(unit ? `Unit ${unit.number}` : unitId || 'No unit')}</option>`;
+        } else {
+            if (propertySelect) {
+                propertySelect.innerHTML = '<option value="">Current property</option>' + (state.properties || []).map(property => `<option value="${escapeHtml(property._id)}">${escapeHtml(property.name)}</option>`).join('');
+                propertySelect.value = propertyId;
+                propertySelect.disabled = portfolioMode;
+            }
+            renderTenantUnitOptions(tenantUnits, tenant.unitId);
+        }
 
-        // Open modal in edit mode
+        setTenantFormHistorical(!!leaseId);
         openModal('addTenantModal');
 
         // Update form handler for edit mode
         const form = document.getElementById('addTenantForm');
+        if (leaseId) {
+            form.dataset.editMode = 'false';
+            delete form.dataset.tenantId;
+            form.onsubmit = event => event.preventDefault();
+            return;
+        }
         const submitButton = form.querySelector('button[type="submit"]');
         if (submitButton) submitButton.textContent = 'Update Tenant';
 

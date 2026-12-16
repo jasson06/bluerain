@@ -17,7 +17,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.css" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
-   <link rel="stylesheet" href="./property-management/css/property-management.css?v=20261210-tenant-note-attachments">
+   <link rel="stylesheet" href="./property-management/css/property-management.css?v=20261216-dark-surfaces">
 <link rel="stylesheet" href="./property-management/css/property-drawers.css">
 <link rel="stylesheet" id="bluerain-hover-sidebar-style" href="./property-management/css/bluerain-hover-sidebar-style.css">
 
@@ -418,19 +418,19 @@
                         <div class="tenant-announcements-manager" style="margin:0 0 16px;padding:16px;border:1px solid rgba(148,163,184,0.45);border-radius:16px;background:linear-gradient(135deg,rgba(239,246,255,0.94),rgba(255,255,255,0.9));box-shadow:0 16px 36px rgba(15,23,42,0.08);display:grid;gap:14px;">
                             <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">
                                 <div>
-                                    <h3 style="margin:0 0 4px;font-size:1.05rem;color:#0f172a;"><i class="fas fa-bullhorn" style="color:#2563eb;margin-right:7px;"></i>Tenant Announcements</h3>
-                                    <p style="margin:0;color:#64748b;font-size:0.86rem;max-width:680px;">Publish notices, schedule them ahead of time, target specific tenants, and keep active versus expired messages organized in one place.</p>
+                                    <h3 style="margin:0 0 4px;font-size:1.05rem;color:var(--pm-ink, #0f172a);"><i class="fas fa-bullhorn" style="color:var(--pm-link, #2563eb);margin-right:7px;"></i>Tenant Announcements</h3>
+                                    <p style="margin:0;color:var(--pm-muted, #64748b);font-size:0.86rem;max-width:680px;">Publish notices, schedule them ahead of time, target specific tenants, and keep active versus expired messages organized in one place.</p>
                                 </div>
-                                <div id="announcementsResultsMeta" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#475569;font-size:0.82rem;"></div>
+                                <div id="announcementsResultsMeta" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--pm-muted, #475569);font-size:0.82rem;"></div>
                             </div>
                             <div class="announcements-workspace" style="display:grid;grid-template-columns:minmax(320px,420px) minmax(0,1fr);gap:16px;align-items:start;">
-                                <div style="background:rgba(255,255,255,0.88);border:1px solid rgba(191,219,254,0.9);border-radius:14px;padding:16px;box-shadow:0 10px 24px rgba(37,99,235,0.08);display:grid;gap:12px;">
+                                <div class="announcement-panel" style="background:rgba(255,255,255,0.88);border:1px solid rgba(191,219,254,0.9);border-radius:14px;padding:16px;box-shadow:0 10px 24px rgba(37,99,235,0.08);display:grid;gap:12px;">
                                     <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap;">
                                         <div>
-                                            <div id="announcementComposerTitle" style="font-size:0.78rem;letter-spacing:0.08em;text-transform:uppercase;color:#2563eb;font-weight:800;">Compose Announcement</div>
-                                            <p id="announcementComposerSubtitle" style="margin:5px 0 0;color:#64748b;font-size:0.82rem;">Create a notice for the whole property or a selected tenant group.</p>
+                                            <div id="announcementComposerTitle" style="font-size:0.78rem;letter-spacing:0.08em;text-transform:uppercase;color:var(--pm-link, #2563eb);font-weight:800;">Compose Announcement</div>
+                                            <p id="announcementComposerSubtitle" style="margin:5px 0 0;color:var(--pm-muted, #64748b);font-size:0.82rem;">Create a notice for the whole property or a selected tenant group.</p>
                                         </div>
-                                        <label style="display:flex;align-items:center;gap:7px;font-size:0.82rem;font-weight:700;color:#475569;">
+                                        <label style="display:flex;align-items:center;gap:7px;font-size:0.82rem;font-weight:700;color:var(--pm-muted, #475569);">
                                             <input id="announcementPinned" type="checkbox"> Pin
                                         </label>
                                     </div>
@@ -438,12 +438,12 @@
                                         <input type="hidden" id="announcementId">
                                         <div class="form-row" style="display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px;">
                                             <div>
-                                                <label style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:5px;">Title</label>
-                                                <input id="announcementTitle" type="text" placeholder="Water shutoff, inspection, parking..." style="width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;">
+                                                <label style="display:block;font-size:0.78rem;font-weight:700;color:var(--pm-muted, #475569);margin-bottom:5px;">Title</label>
+                                                <input id="announcementTitle" type="text" placeholder="Water shutoff, inspection, parking..." style="width:100%;border:1px solid var(--pm-line, #cbd5e1);border-radius:10px;padding:10px 12px;">
                                             </div>
                                             <div>
-                                                <label style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:5px;">Category</label>
-                                                <select id="announcementCategory" style="width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;">
+                                                <label style="display:block;font-size:0.78rem;font-weight:700;color:var(--pm-muted, #475569);margin-bottom:5px;">Category</label>
+                                                <select id="announcementCategory" style="width:100%;border:1px solid var(--pm-line, #cbd5e1);border-radius:10px;padding:10px 12px;">
                                                     <option value="general">General</option>
                                                     <option value="notice">Notice</option>
                                                     <option value="inspection">Inspection</option>
@@ -454,28 +454,28 @@
                                         </div>
                                         <div class="form-row" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
                                             <div>
-                                                <label style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:5px;">Publish On</label>
-                                                <input id="announcementStarts" type="date" style="width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;">
+                                                <label style="display:block;font-size:0.78rem;font-weight:700;color:var(--pm-muted, #475569);margin-bottom:5px;">Publish On</label>
+                                                <input id="announcementStarts" type="date" style="width:100%;border:1px solid var(--pm-line, #cbd5e1);border-radius:10px;padding:10px 12px;">
                                             </div>
                                             <div>
-                                                <label style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:5px;">Expires On</label>
-                                                <input id="announcementExpires" type="date" style="width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;">
+                                                <label style="display:block;font-size:0.78rem;font-weight:700;color:var(--pm-muted, #475569);margin-bottom:5px;">Expires On</label>
+                                                <input id="announcementExpires" type="date" style="width:100%;border:1px solid var(--pm-line, #cbd5e1);border-radius:10px;padding:10px 12px;">
                                             </div>
                                         </div>
                                         <div>
                                             <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:5px;">
-                                                <label style="display:block;font-size:0.78rem;font-weight:700;color:#475569;">Target Tenants</label>
+                                                <label style="display:block;font-size:0.78rem;font-weight:700;color:var(--pm-muted, #475569);">Target Tenants</label>
                                                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                                                     <button type="button" class="btn-secondary" id="announcementAllTargetsBtn" style="padding:6px 10px;font-size:0.76rem;">All Tenants</button>
                                                     <button type="button" class="btn-secondary" id="announcementSelectAllTargetsBtn" style="padding:6px 10px;font-size:0.76rem;">Select All</button>
                                                 </div>
                                             </div>
-                                            <div id="announcementTargets" style="max-height:220px;overflow-y:auto;border:1px solid #cbd5e1;border-radius:10px;padding:8px 10px;background:#fff;display:grid;gap:6px;"></div>
-                                            <div id="announcementAudiencePreview" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#eff6ff;color:#1d4ed8;font-size:0.78rem;border:1px solid #bfdbfe;">This announcement will be sent to all tenants in the property.</div>
+                                            <div id="announcementTargets" style="max-height:220px;overflow-y:auto;border:1px solid var(--pm-line, #cbd5e1);border-radius:10px;padding:8px 10px;background:var(--pm-panel, #fff);display:grid;gap:6px;"></div>
+                                            <div id="announcementAudiencePreview" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--pm-info-bg, #eff6ff);color:var(--pm-link, #1d4ed8);font-size:0.78rem;border:1px solid var(--pm-line, #bfdbfe);">This announcement will be sent to all tenants in the property.</div>
                                         </div>
                                         <div>
-                                            <label style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:5px;">Message</label>
-                                            <textarea id="announcementMessage" placeholder="Write the notice tenants should see..." style="width:100%;min-height:140px;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;resize:vertical;"></textarea>
+                                            <label style="display:block;font-size:0.78rem;font-weight:700;color:var(--pm-muted, #475569);margin-bottom:5px;">Message</label>
+                                            <textarea id="announcementMessage" placeholder="Write the notice tenants should see..." style="width:100%;min-height:140px;border:1px solid var(--pm-line, #cbd5e1);border-radius:10px;padding:10px 12px;resize:vertical;"></textarea>
                                         </div>
                                         <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
                                             <button type="button" class="btn-secondary" id="announcementCancelEditBtn" style="display:none;">Cancel Edit</button>
@@ -485,13 +485,13 @@
                                 </div>
                                 <div style="display:grid;gap:12px;min-width:0;">
                                     <div id="announcementsSummaryCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;"></div>
-                                    <div style="background:rgba(255,255,255,0.92);border:1px solid rgba(226,232,240,0.95);border-radius:14px;padding:14px;box-shadow:0 10px 24px rgba(15,23,42,0.06);display:grid;grid-template-rows:auto auto auto minmax(0,1fr);gap:12px;min-width:0;max-height:720px;overflow:hidden;">
+                                    <div class="announcement-panel" style="background:rgba(255,255,255,0.92);border:1px solid rgba(226,232,240,0.95);border-radius:14px;padding:14px;box-shadow:0 10px 24px rgba(15,23,42,0.06);display:grid;grid-template-rows:auto auto auto minmax(0,1fr);gap:12px;min-width:0;max-height:720px;overflow:hidden;">
                                         <div>
-                                            <div style="font-size:0.78rem;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;font-weight:800;">Announcement Board</div>
-                                            <p style="margin:5px 0 0;color:#64748b;font-size:0.82rem;">Search by title, message, category, or audience and switch between active, scheduled, expired, pinned, and targeted notices.</p>
+                                            <div style="font-size:0.78rem;letter-spacing:0.08em;text-transform:uppercase;color:var(--pm-muted, #64748b);font-weight:800;">Announcement Board</div>
+                                            <p style="margin:5px 0 0;color:var(--pm-muted, #64748b);font-size:0.82rem;">Search by title, message, category, or audience and switch between active, scheduled, expired, pinned, and targeted notices.</p>
                                         </div>
                                         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-                                            <input id="announcementsSearchInput" type="search" placeholder="Search announcements" style="flex:1 1 260px;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;background:#fff;min-width:220px;">
+                                            <input id="announcementsSearchInput" type="search" placeholder="Search announcements" style="flex:1 1 260px;border:1px solid var(--pm-line, #cbd5e1);border-radius:10px;padding:10px 12px;background:var(--pm-panel, #fff);min-width:220px;">
                                             <button type="button" class="btn-secondary" id="announcementsClearSearchBtn">Clear</button>
                                         </div>
                                         <div id="announcementsFilterChips" style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -940,8 +940,9 @@
 <!-- Add Tenant Modal -->
 <div class="modal" id="addTenantModal">
 <div class="modal-content">
-    <h2>Add/Edit Tenant</h2>
+    <h2 id="tenantFormHeading">Add/Edit Tenant</h2>
     <form id="addTenantForm">
+        <fieldset id="tenantFormFields" style="display:contents">
         <!-- Row 1: Name, Phone, Email -->
         <div class="form-row">
             <div class="form-group">
@@ -1148,8 +1149,9 @@
             </div>
         </fieldset>
         <!-- Form Buttons -->
+        </fieldset>
         <div class="modal-buttons" style="margin-top:18px;">
-            <button type="button" class="btn-secondary" onclick="closeModal('addTenantModal')">Cancel</button>
+            <button type="button" class="btn-secondary" id="tenantFormClose" onclick="closeModal('addTenantModal')">Cancel</button>
             <button type="submit" class="btn-primary">Add Tenant</button>
         </div>
     </form>
@@ -1673,27 +1675,27 @@
     <script src="./property-management/js/navigation-properties.js?v=20261212-property-photos"></script>
     <script src="./property-management/js/property-viewport-layout.js?v=20261007-viewport-fill"></script>
     <script src="./property-management/js/shared-utilities.js?v=20261213-unit-refresh"></script>
-    <script src="./property-management/js/units.js?v=20261213-unit-refresh"></script>
-    <script src="./property-management/js/tenants.js?v=20261210-tenant-note-live-delete"></script>
+    <script src="./property-management/js/units.js?v=20261216-lease-history"></script>
+    <script src="./property-management/js/tenants.js?v=20261216-dark-surfaces"></script>
     <script src="./property-management/js/maintenance-requests.js?v=20261213-save-login"></script>
     <script src="./property-management/js/maintenance-schedules.js?v=20261111-selected-invoices"></script>
-    <script src="./property-management/js/documents-announcements.js"></script>
+    <script src="./property-management/js/documents-announcements.js?v=20261216-dark-surfaces"></script>
     <script src="./property-management/js/applications-invites.js"></script>
     <script src="./property-management/js/maintenance-overview.js?v=20261115-action-invoices"></script>
     <script src="./property-management/js/application-prefill.js"></script>
-    <script src="./property-management/js/notes.js?v=20261210-tenant-note-live-delete"></script>
+    <script src="./property-management/js/notes.js?v=20261216-dark-surfaces"></script>
     <script src="./property-management/js/payments-search.js?v=20261116-match-review"></script>
     <script src="./property-management/js/payments-charges.js?v=20261213-graphics-cache"></script>
     <script src="./property-management/js/payment-receipts.js"></script>
     <script src="./property-management/js/tenant-balances-reports.js?v=20261212-photo-notice"></script>
     <script src="./property-management/js/modals-loaders.js"></script>
-    <script src="./property-management/js/portfolio-dashboard.js?v=20261210-payment-day"></script>
+    <script src="./property-management/js/portfolio-dashboard.js?v=20261216-dark-surfaces"></script>
     <script src="./property-management/js/portfolio-workspace.js"></script>
     <script src="./property-management/js/portfolio-tasks-mobile.js"></script>
     <script src="./property-management/js/portfolio-details.js?v=20261115-drawer-filter-scope"></script>
     <script src="./property-management/js/application-ui.js"></script>
     <script src="./property-management/js/notification-links.js"></script>
-    <script src="./property-management/js/property-management.js?v=20261212-property-photos"></script>
+    <script src="./property-management/js/property-management.js?v=20261216-dark-surfaces"></script>
 <script src="./property-management/js/portfolio-pagination.js?v=20261213-graphics-loading"></script>
 
 <script src="./property-management/js/property-management-account.js"></script>
@@ -1708,6 +1710,7 @@
 <link rel="stylesheet" id="portfolio-period-control-style" href="./property-management/css/portfolio-period-control-style.css">
 <link rel="stylesheet" href="./property-management/css/overview-details.css">
 <link rel="stylesheet" href="./eviction-cases.css">
+<link rel="stylesheet" href="./property-management/css/dark-workspace.css?v=20261216">
 <script src="./eviction-cases.js"></script>
 </body>
 </html>

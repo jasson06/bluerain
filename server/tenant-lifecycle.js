@@ -34,6 +34,7 @@ function updatedLeaseHistory(tenant, input) {
     const snapshot = updated.find(lease => !lease._id && new Date(lease.leaseStart).getTime() === new Date(prior.leaseStart).getTime());
     snapshot._id = previous._id;
     snapshot.recordedAt = previous.recordedAt;
+    if (previous.tenantForm) snapshot.tenantForm = previous.tenantForm;
     return updated;
   }
   let prior = input.priorLease;
@@ -59,6 +60,14 @@ function updatedLeaseHistory(tenant, input) {
   }
   if (history.some(lease => start <= new Date(lease.leaseEnd) && end >= new Date(lease.leaseStart))) throw new Error('The previous lease overlaps a saved lease');
   const snapshot = {leaseStart:start,leaseEnd:end,recordedAt:new Date(),leaseStatus:prior.leaseStatus || 'expired'};
+  if (!input.priorLease) {
+    // Archive only form data, never the ledger, notes, or earlier snapshots.
+    const fields = ['projectId','unitId','name','phone','email','parking','accessCode','leaseHolders',
+      'emergencyContact','authorizedOccupants','pets','cars','leaseStart','leaseEnd','leaseRenewal',
+      'leaseStatus','leaseType','fmrNotes','hubContribution','tenantContribution','baseRent',
+      'deposit','waterFee','trashFee','adminFee','additionalFee'];
+    snapshot.tenantForm = JSON.parse(JSON.stringify(Object.fromEntries(fields.map(key => [key,prior[key]]))));
+  }
   for (const key of ['baseRent','waterFee','trashFee','adminFee','deposit','hubContribution','tenantContribution']) {
     const value = Number(prior[key] ?? 0);
     if (!Number.isFinite(value) || value < 0) throw new Error('Previous lease charges must be non-negative numbers');

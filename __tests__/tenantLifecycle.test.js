@@ -60,11 +60,15 @@ describe('rent periods and former tenants', () => {
   });
 
   test('archives old terms on renewal without trusting submitted history', () => {
-    const original = {...baseTenant(),additionalFee:{amount:50},pets:{hasPets:true,monthlyRent:25}};
+    const original = {...baseTenant(),name:'Original',leaseHolders:[{name:'First holder'}],notesHistory:[{text:'Internal'}],
+      additionalFee:{amount:50},pets:{hasPets:true,monthlyRent:25,details:[{name:'Buddy'}]}};
     const history = lifecycle.updatedLeaseHistory(original,{leaseStart:'2027-01-01',leaseEnd:'2027-12-31',baseRent:1400,leaseHistory:[]});
     expect(history).toHaveLength(1);
     expect(history[0]).toMatchObject({baseRent:1000,waterFee:30,additionalFee:{amount:50},pets:{monthlyRent:25}});
     expect(original.leaseHistory).toBeUndefined();
+    original.leaseHolders[0].name = 'New holder';
+    expect(history[0].tenantForm).toMatchObject({name:'Original',leaseHolders:[{name:'First holder'}],pets:{details:[{name:'Buddy'}]}});
+    expect(history[0].tenantForm).not.toHaveProperty('notesHistory');
     expect(lifecycle.updatedLeaseHistory({...original,leaseHistory:history},{name:'Updated',leaseHistory:[]})).toEqual(history);
   });
 
@@ -101,7 +105,7 @@ describe('rent periods and former tenants', () => {
     const tenant = new Tenant({projectId:new mongoose.Types.ObjectId(),name:'Tenant',phone:'555',email:'tenant@example.com',
       leaseHistory:lifecycle.updatedLeaseHistory(baseTenant(),{leaseStart:'2027-01-01',leaseEnd:'2027-12-31'})});
     expect(tenant.validateSync()).toBeUndefined();
-    expect(tenant.toObject().leaseHistory[0]).toMatchObject({baseRent:1000,waterFee:30,pets:{hasPets:false,monthlyRent:0}});
+    expect(tenant.toObject().leaseHistory[0]).toMatchObject({baseRent:1000,waterFee:30,pets:{hasPets:false,monthlyRent:0},tenantForm:{projectId:'property-a',baseRent:1000}});
   });
 
   test.each(['2026-05-01T12:00:00','2026-06-01T12:00:00','2026-07-01T12:00:00'])(
