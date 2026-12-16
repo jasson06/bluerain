@@ -113,7 +113,10 @@ function matchTenantForQuickBooksPaymentRecord(record, tenants = [], unitById = 
 
 function paymentMatchesQuickBooksRecord(payment, record, tenants, unitById, connectionId) {
   if (!record?.id || record.periodError || payment?.postingStatus === 'voided') return false;
-  if ((0, serverContext.normalizeQbPaymentDate)(record.txnDate) !== (0, serverContext.normalizeQbPaymentDate)(payment.date)) return false;
+  if (!record.txnDate || !payment.date) return false;
+  const recordDate = (0, serverContext.normalizeQbPaymentDate)(record.txnDate);
+  const paymentDate = (0, serverContext.normalizeQbPaymentDate)(payment.date);
+  if (!recordDate || !paymentDate || Math.abs(Date.parse(recordDate) - Date.parse(paymentDate)) > 20 * 24 * 60 * 60 * 1000) return false;
   if ((0, serverContext.normalizeQbPaymentAmount)(record.totalAmt) !== (0, serverContext.normalizeQbPaymentAmount)(payment.amount)) return false;
   if (record.invoiceId && payment.periodMonth && record.periodMonth !== payment.periodMonth) return false;
   const tenant = (0, serverContext.matchTenantForQuickBooksPaymentRecord)(record, tenants, unitById, connectionId);

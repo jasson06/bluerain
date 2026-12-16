@@ -65,6 +65,20 @@ test('links one existing transaction without creating a QuickBooks payment or cu
   expect(context.qbRequest).not.toHaveBeenCalled();
 });
 
+test.each([
+  ['2026-11-18', true],
+  ['2026-10-21', true],
+  ['2026-11-30', true],
+  ['2026-10-20', false],
+  ['2026-12-01', false],
+  ['', false]
+])('automatic matching with QuickBooks date %s returns matched=%s', async (txnDate, matched) => {
+  const {flow} = setup({records: [record('qb-1', {txnDate})]});
+  const result = await flow.syncPaymentToQuickBooks('payment-1');
+  expect(result.matchedExisting).toBe(matched);
+  if (!matched) expect(result.pending).toBe(true);
+});
+
 test('reads existing QuickBooks records without any outgoing writes', async () => {
   const {context, flow} = setup();
   context.fetchQuickBooksPaymentRecords = flow.fetchQuickBooksPaymentRecords;
@@ -95,15 +109,20 @@ test.each([
   expect(mockRefreshTenant).not.toHaveBeenCalled();
 });
 
-test('does not automatically choose between identical unlinked local payments', async () => {
+test('does not automatically choose between local payments within the date window', async () => {
   const {context, flow} = setup({
     records: [record()],
-    linked: [{_id: 'payment-2', tenantId: 'tenant-1', amount: 100, date: '2026-11-10', periodMonth: '2026-11', quickBooks: {}}]
+    linked: [{_id: 'payment-2', tenantId: 'tenant-1', amount: 100, date: '2026-11-25', periodMonth: '2026-11', quickBooks: {}}]
   });
   await expect(flow.syncPaymentToQuickBooks('payment-1')).resolves.toMatchObject({pending: true});
   expect(context.Payment.updateOne).toHaveBeenCalledWith(
     expect.anything(), {$set: expect.objectContaining({'quickBooks.syncStatus': 'pending'})}
   );
+});
+
+test('does not automatically choose between QuickBooks transactions within the date window', async () => {
+  const {flow} = setup({records: [record(), record('qb-2', {txnDate: '2026-11-25'})]});
+  await expect(flow.syncPaymentToQuickBooks('payment-1')).resolves.toMatchObject({pending: true});
 });
 
 test('an already linked payment is idempotent and a voided payment cannot be linked', async () => {
@@ -226,18 +245,15 @@ test.each(['voided', 'changed', 'invoice-changed', 'customer-changed', 'raced'])
   if(reason !== 'raced') expect(context.Payment.updateOne).not.toHaveBeenCalled();
 });
 
-test.each([
-  ['ambiguous transactions', [record('qb-1', {privateNote: 'rent'}), record('qb-2', {privateNote: 'rent'})]],
-  ['same-period receipt with a different date', [record('qb-1', {txnDate: '2026-11-11'})]]
-])('workspace refresh leaves %s for review without importing', async (_label, records) => {
-  const {context, flow, payment} = setup({records});
+function setupWorkspaceMatching({records, paymentOverrides = {}, additionalPayments = []}) {
+  const {context, flow, payment} = setup({records, paymentOverrides});
   const local = {...payment, tenantId: 'tenant-1', note: 'rent'};
   const chain = value => ({
     sort() { return this; }, select() { return this; },
     lean: jest.fn().mockResolvedValue(value)
   });
   context.Payment.find = jest.fn(query => chain(
-    query['quickBooks.connectionId'] ? [] : [local]
+    query['quickBooks.connectionId'] ? [] : [local, ...additionalPayments]
   ));
   context.Payment.create = jest.fn();
   context.refreshQbConnection = jest.fn(async connection => connection);
@@ -245,10 +261,37 @@ test.each([
   context.matchQuickBooksRecordForLocalPayment = flow.matchQuickBooksRecordForLocalPayment;
   context.inferApplyToFromQuickBooksPaymentRecord = flow.inferApplyToFromQuickBooksPaymentRecord;
   context.inferPeriodMonthFromQuickBooksPaymentRecord = flow.inferPeriodMonthFromQuickBooksPaymentRecord;
+  return {context, flow};
+}
 
+test.each([
+  ['ambiguous transactions', {
+    records: [record('qb-1', {privateNote: 'rent'}), record('qb-2', {txnDate: '2026-11-25'})]
+  }],
+  ['ambiguous local payments', {
+    records: [record()],
+    additionalPayments: [{_id: 'payment-2', tenantId: 'tenant-1', amount: 100, date: '2026-11-25', quickBooks: {}}]
+  }],
+  ['same-period receipt outside the date window', {
+    records: [record('qb-1', {txnDate: '2026-11-30'})], paymentOverrides: {date: '2026-11-01'}
+  }]
+])('workspace refresh leaves %s for review without importing', async (_label, options) => {
+  const {context, flow} = setupWorkspaceMatching(options);
   const result = await flow.autoResolveQuickBooksPaymentsForProperty('property-1', {_id: 'connection-1', realmId: 'realm-1'});
 
   expect(context.Payment.updateOne).not.toHaveBeenCalled();
   expect(context.Payment.create).not.toHaveBeenCalled();
   expect(result.qbPayments.every(item => !item.localPaymentId)).toBe(true);
+});
+
+test('workspace refresh links an unambiguous payment within the date window', async () => {
+  const {context, flow} = setupWorkspaceMatching({records: [record('qb-1', {txnDate: '2026-11-18'})]});
+  const result = await flow.autoResolveQuickBooksPaymentsForProperty('property-1', {_id: 'connection-1', realmId: 'realm-1'});
+
+  expect(context.Payment.updateOne).toHaveBeenCalledWith(
+    expect.objectContaining({_id: 'payment-1'}),
+    {$set: expect.objectContaining({'quickBooks.entityId': 'qb-1', 'quickBooks.matchMethod': 'automatic-tenant-match'})}
+  );
+  expect(context.Payment.create).not.toHaveBeenCalled();
+  expect(result.qbPayments[0].localPaymentId).toBe('payment-1');
 });
