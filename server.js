@@ -1831,6 +1831,11 @@ const paymentSchema = new mongoose.Schema({
   postingStatus: { type: String, enum: ['posted', 'pending', 'conflict', 'voided'], default: 'posted', index: true },
   voidedAt: { type: Date, default: null },
   voidReason: { type: String, default: '' },
+  duplicateLocalId: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment' },
+  duplicateReviewRevision: Number,
+  duplicateReviews: [{ _id:false, importId:{type:mongoose.Schema.Types.ObjectId,ref:'Payment'},
+    reviewer:{type:mongoose.Schema.Types.ObjectId,ref:'Manager'}, at:Date, decision:{type:String,enum:['separate','duplicate']},
+    reason:String, fingerprint:String, evidence:mongoose.Schema.Types.Mixed }],
   preVoidPostingStatus: { type: String, enum: ['posted', 'pending', 'conflict'], default: 'posted' },
   reinstatedAt: { type: Date, default: null },
   quickBooks: { type: mongoose.Schema.Types.Mixed, default: {} }
@@ -2855,6 +2860,7 @@ serverFlows["quickbooks"].put_api_properties_propertyId_quickbooks_customer_mapp
 serverFlows["quickbooks"].post_api_properties_propertyId_quickbooks_payment_workspace_link();
 
 serverFlows["quickbooks"].post_api_properties_propertyId_quickbooks_payment_workspace_import();
+serverFlows["quickbooks"].registerPaymentDuplicateReview();
 
 
 // ============================================================================

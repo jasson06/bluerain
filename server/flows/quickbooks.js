@@ -537,6 +537,7 @@ serverContext.app.get('/api/properties/:propertyId/quickbooks/payment-workspace'
   ]);
   const live=resolved.connection;
   const localPayments=resolved.localPayments;
+  const possibleDuplicates=require('../payment-duplicate-review').candidates(localPayments);
   const tenants=resolved.tenants;
   const records=resolved.qbPayments;
   const unmatched=records.filter(record=>!record.localPaymentId),failedLogs=logs.filter(log=>['failed','conflict'].includes(log.status));
@@ -544,7 +545,7 @@ serverContext.app.get('/api/properties/:propertyId/quickbooks/payment-workspace'
   const key=String(live._id),qbCustomers=customerResponse.QueryResponse?.Customer||[],customers=tenants.map(tenant=>{const link=tenant.quickBooks?.[key]||{};return{tenantId:tenant._id,tenantName:tenant.name,unitNumber:tenant.unitId?.number||'',email:tenant.email||'',customerId:link.customerId||'',customerDisplayName:link.customerDisplayName||'',customers:mappedQbCustomers(link),mapped:!!link.customerId};});
   const mapping=live.mappings||{},mappingHealth={incomeItems:['rent','late','other','deposit'].map(k=>({key:k,label:`${k[0].toUpperCase()+k.slice(1)} item`,mapped:!!mapping.incomeItems?.[k]?.value,name:mapping.incomeItems?.[k]?.name||''})),accounts:[{key:'deposit',label:'Deposit account',mapped:!!mapping.depositAccounts?.default?.value,name:mapping.depositAccounts?.default?.name||''},{key:'expense',label:'Expense account',mapped:!!mapping.expenseAccounts?.default?.value,name:mapping.expenseAccounts?.default?.name||''},{key:'expense-payment',label:'Expense payment account',mapped:!!mapping.defaultExpensePaymentAccount?.value,name:mapping.defaultExpensePaymentAccount?.name||''}]};
   const conflicts=[...failedPayments,...failedLogs.map(log=>({_id:`log:${log._id}`,kind:'sync-log',status:log.status,message:log.lastError||'QuickBooks synchronization failed',localEntityId:log.localEntityId,operation:log.operation,updatedAt:log.updatedAt}))];
-  res.json({connected:true,localPayments,qbPayments:records,companyName:live.companyName||'',summary:{unmatched:unmatched.length,conflicts:conflicts.length,unmappedCustomers:customers.filter(x=>!x.mapped).length},unmatched,conflicts,customers,qbCustomers:qbCustomers.map(c=>({id:c.Id,name:c.DisplayName||c.FullyQualifiedName||c.Name||''})),activity:logs,mappingHealth});
+  res.json({connected:true,localPayments,possibleDuplicates,qbPayments:records,companyName:live.companyName||'',summary:{unmatched:unmatched.length,conflicts:conflicts.length,unmappedCustomers:customers.filter(x=>!x.mapped).length},unmatched,conflicts,customers,qbCustomers:qbCustomers.map(c=>({id:c.Id,name:c.DisplayName||c.FullyQualifiedName||c.Name||''})),activity:logs,mappingHealth});
 }catch(error){res.status(400).json({message:error.message||'Unable to load the payment workspace'});}});
 }
 
@@ -620,6 +621,7 @@ function post_api_properties_propertyId_expenses_sync() {
 }
 
 return {
+  registerPaymentDuplicateReview: () => require('../payment-duplicate-review').register(serverContext),
   post_api_properties_propertyId_expenses_sync,
   encryptQbSecret,
   decryptQbSecret,

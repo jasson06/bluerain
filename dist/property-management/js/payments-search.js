@@ -454,9 +454,9 @@ function openPaymentActionsMenu(event, paymentId) {
     menu.innerHTML = `
         <button type="button" role="menuitem" data-action="download"><i class="fas fa-file-arrow-down" aria-hidden="true"></i> Download receipt</button>
         ${isVoided ? '' : '<button type="button" role="menuitem" data-action="email"><i class="fas fa-paper-plane" aria-hidden="true"></i> Email receipt</button>'}
-        ${isVoided ? '<button type="button" role="menuitem" data-action="reinstate"><i class="fas fa-rotate-left" aria-hidden="true"></i> Reinstate payment</button>' : ''}
+        ${isVoided && !payment.duplicateReviews?.some(r=>r.decision==='duplicate') ? '<button type="button" role="menuitem" data-action="reinstate"><i class="fas fa-rotate-left" aria-hidden="true"></i> Reinstate payment</button>' : ''}
         ${isVoided || hasCreditHistory ? '' : `<button type="button" role="menuitem" data-action="void" class="payment-action-void"><i class="fas fa-ban" aria-hidden="true"></i> Void payment${payment?.quickBooks?.entityId ? ' locally' : ''}</button>`}
-        ${isVoided || hasCreditHistory ? '' : '<button type="button" role="menuitem" data-action="delete" class="payment-action-delete"><i class="fas fa-trash" aria-hidden="true"></i> Delete</button>'}`;
+        ${isVoided || hasCreditHistory || payment?.duplicateLocalId || payment?.duplicateReviews?.length ? '' : '<button type="button" role="menuitem" data-action="delete" class="payment-action-delete"><i class="fas fa-trash" aria-hidden="true"></i> Delete</button>'}`;
     menu.addEventListener('click', actionEvent => {
         actionEvent.stopPropagation();
         const action = actionEvent.target.closest('button[data-action]')?.dataset.action;

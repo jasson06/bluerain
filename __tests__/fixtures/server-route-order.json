@@ -1321,6 +1321,11 @@
   },
   {
     "method": "post",
+    "url": "/api/properties/:propertyId/quickbooks/payment-workspace/duplicate-review",
+    "handlers": 2
+  },
+  {
+    "method": "post",
     "url": "/api/tenant-portal/login",
     "handlers": 1
   },

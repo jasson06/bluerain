@@ -25,6 +25,17 @@ To edit a flow, change its module. To add an endpoint, export its registration f
 
 No endpoint was removed or renamed. Existing `maintenance-qc.js` and `eviction-cases.js` integrations retain their registration and setup locations.
 
+## Payment duplicate review
+
+Open **Payments > Possible duplicates** to compare a posted local receipt with
+an existing QuickBooks import for the same tenant and total. Split receipts are
+reviewed as a whole. Dates sort the list; they do not prove a match.
+Choose **Keep separate** or **Confirm duplicate** and give a reason. Confirmation
+voids only the local posting, keeps its history and the imported allocations,
+and refreshes the ledger in one MongoDB transaction. It does not write to
+QuickBooks. Credit dependencies must be resolved first. Review history shows
+the decision, manager, reason, date and both ledger IDs.
+
 ## Tenant transfers
 
 For a completed move between properties, choose **Transfer tenant** on the active
