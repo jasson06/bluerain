@@ -19,7 +19,6 @@ function browserContext() {
     API_URL:'/api',
     getWorkspaceTenantRecord:()=>tenant,
     portfolioPropertyId:t=>t.projectId,
-    getUnifiedCurrentPropertyPayments:()=>[],
     escapeHtml:value=>String(value??'').replace(/</g,'&lt;'),
     formatDateDisplay:value=>String(value).slice(0,10),
     openModal:jest.fn(),closeModal:jest.fn(),closePortfolioRecordDrawer:jest.fn(),
@@ -28,7 +27,7 @@ function browserContext() {
     upsertLocalTenantMonthlyOverride:jest.fn(),upsertLocalAllTenantMonthlyOverride:jest.fn(),
     fetch:jest.fn(),console
   });
-  for (const file of ['shared-utilities.js','tenant-balances-reports.js']) {
+  for (const file of ['shared-utilities.js','payments-search.js','tenant-balances-reports.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/property-management/js',file),'utf8'),context);
   }
   context.showNotification=jest.fn();
@@ -135,7 +134,12 @@ describe('lease ledger month schedule', () => {
     context.document.createElement=()=>{const element={style:{},innerHTML:''};createdElements.push(element);return element;};
     context.getUnifiedCurrentPropertyPayments=()=>[{
       tenantId:'tenant-a',date:'2026-11-15',periodMonth:'2026-10',type:'rent',
-      applyTo:'rent',amount:100,balance:930,note:'October rent'
+      applyTo:'rent',amount:100,balance:930,note:'October rent',_id:'qb',quickBooks:{entityId:'receipt'}
+    },{
+      tenantId:'tenant-a',date:'2026-10-12',amount:100,note:'Matched local collection',
+      postingStatus:'voided',duplicateReviews:[{decision:'duplicate',importId:'qb'}]
+    },{
+      tenantId:'tenant-a',date:'2026-10-14',amount:25,note:'Returned payment',postingStatus:'voided'
     }];
     context.state.units=[{_id:'unit-a',number:'101'}];
     context.state.tenants[0].unitId='unit-a';
@@ -152,6 +156,10 @@ describe('lease ledger month schedule', () => {
     expect(header.textContent).toBe(' - Test Tenant · Unit 101');
     const paymentRow=createdElements.find(element=>element.innerHTML?.includes('<td>2026-OCT</td>'));
     expect(paymentRow).toBeDefined();
+    const history=paymentsBody.appendChild.mock.calls.map(([row])=>row.innerHTML).join('');
+    expect(history).toContain('October rent');
+    expect(history).toContain('Returned payment');
+    expect(history).not.toContain('Matched local collection');
     expect(context.openModal).toHaveBeenCalledWith('tenantBalanceModal');
   });
   test('shows the icon-only back-to-payments button in the header for inline use', () => {
@@ -206,6 +214,7 @@ describe('lease ledger month schedule', () => {
     context.state.units=[];
     context.getUnifiedCurrentPropertyPayments=()=>[
       {tenantId:'tenant-a',date:'2026-04-05',periodMonth:'2026-03',type:'rent',applyTo:'rent',amount:500,balance:530,note:'March payment received'},
+      {tenantId:'tenant-a',date:'2026-03-30',amount:500,note:'Matched local collection',postingStatus:'voided',duplicateReviews:[{decision:'duplicate',importId:'receipt'}]},
       {tenantId:'tenant-a',date:'2026-11-15',periodMonth:'2026-11',type:'rent',applyTo:'rent',amount:25,balance:1005,note:'November payment received'}
     ];
     context.exportTenantPaymentsReport('tenant-a');
@@ -216,6 +225,7 @@ describe('lease ledger month schedule', () => {
     expect(output).toContain('2026-NOV');
     expect(output).toContain('Details');
     expect(output).toContain('March payment received');
+    expect(output).not.toContain('Matched local collection');
     expect(output).toContain('$500.00');
     expect(output).not.toContain('Rent base');
     expect(output).not.toContain('Credits');

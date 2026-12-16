@@ -494,6 +494,7 @@ function openTenantBalanceModal(tenantId) {
             if (headerRow) colCount = headerRow.children.length || colCount;
         }
         for (const p of allTenantPayments) {
+            if (consolidatedIntoPaymentId(p)) continue;
             const monthKey = p.date || p.periodMonth ? tenantPaymentPeriod(p) : 'Unknown';
             const appliedMonth = tenantBalanceMonthLabel(monthKey);
             if (monthKey !== lastMonthKey) {
@@ -644,7 +645,7 @@ function exportTenantPaymentsReport(tenantId) {
     // Group payments by month
     const groups = {};
     for (const p of payments) {
-        if (!p.date) continue;
+        if (!p.date || consolidatedIntoPaymentId(p)) continue;
         const key = tenantPaymentPeriod(p);
         if (!groups[key]) groups[key] = [];
         groups[key].push(p);
