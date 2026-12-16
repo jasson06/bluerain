@@ -221,6 +221,29 @@ test('rent records use ledger semantics and return a paginated balance', async (
   expect(res.payload.pagination).toMatchObject({ page:1, limit:10, total:1 });
 });
 
+test('portfolio rent outstanding filter includes unpaid and partially paid records only', async () => {
+  const context = contextWithData();
+  const tenants = context.Tenant.find().values;
+  tenants.push(
+    { ...tenants[0], _id:'tenant-2', unitId:'unit-2', name:'Bea Tenant' },
+    { ...tenants[0], _id:'tenant-3', unitId:'unit-3', name:'Cal Tenant' }
+  );
+  const paidPayment = context.Payment.find().values[0];
+  context.Payment = model([
+    paidPayment,
+    { ...paidPayment, _id:'payment-2', tenantId:'tenant-2', amount:400 }
+  ]);
+  createFlow(context).register_portfolio_routes();
+  const handler = context.app.get.mock.calls.find(([path]) => path === '/api/portfolio/rent')[1];
+  const res = response();
+  await handler({ query:{ month:'2026-05', filter:'outstanding', limit:'10' } }, res);
+  expect(res.payload.records.map(record => [record._id, record.status])).toEqual([
+    ['tenant-2', 'partial'],
+    ['tenant-3', 'unpaid']
+  ]);
+  expect(res.payload.pagination.total).toBe(2);
+});
+
 test('portfolio rent can query a single tenant and its applied-period payments', async () => {
   const context = contextWithData();
   createFlow(context).register_portfolio_routes();

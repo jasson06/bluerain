@@ -657,7 +657,7 @@ module.exports = function createFlow(serverContext) {
       });
       const requestedStatus = req.query.status || (req.query.filter !== 'all' ? req.query.filter : '');
       if (requestedStatus) {
-        const statuses = new Set(listFrom(requestedStatus));
+        const statuses = new Set(requestedStatus === 'outstanding' ? ['unpaid', 'partial'] : listFrom(requestedStatus));
         records = records.filter(record => statuses.has(record.status));
       }
       if (req.query.balance === 'with-balance') records = records.filter(record => record.outstanding > .005);

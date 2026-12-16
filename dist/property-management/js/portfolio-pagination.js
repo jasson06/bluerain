@@ -510,7 +510,7 @@
             tenants: ['All tenants', 'Tenant records across the portfolio.', [['all', 'All tenants'], ['active', 'Active'], ['pending', 'Pending'], ['expired', 'Expired'], ['terminated', 'Terminated']]],
             maintenance: ['Maintenance', 'Current maintenance activity across the portfolio.', [['all', 'All statuses'], ['pending', 'Pending'], ['in-progress', 'In progress'], ['completed', 'Completed']]],
             applications: [(state.portfolioApplicationType || 'application') === 'invite' ? 'Invitations' : 'Applications', 'Application and invitation records across the portfolio.', [['all', 'All statuses'], ['pending', 'Pending'], ['approved', 'Approved'], ['sent', 'Sent'], ['opened', 'Opened'], ['expired', 'Expired']]],
-            rent: ['Coming rent', 'Expected charges, payments, and balances for the selected page.', [['all', 'All rent'], ['paid', 'Paid'], ['partial', 'Partially paid'], ['unpaid', 'Unpaid']]],
+            rent: ['Coming rent', 'Expected charges, payments, and balances for the selected page.', [['all', 'All rent'], ['outstanding', 'All outstanding'], ['paid', 'Paid'], ['partial', 'Partially paid'], ['unpaid', 'Unpaid']]],
             vacant: ['Units & vacancies', 'Unit records across the portfolio.', [['all', 'All units'], ['vacant', 'Vacant'], ['occupied', 'Occupied'], ['maintenance', 'Maintenance']]],
             upcoming: ['Upcoming events', 'Lease, move-in, and maintenance events.', [['all', 'All events'], ['lease-expiring', 'Lease expirations'], ['move-in', 'Move-ins'], ['maintenance', 'Maintenance']]]
         };
