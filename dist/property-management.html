@@ -635,7 +635,7 @@
     <div id="paymentWorkspaceTabs" role="tablist" aria-label="Payment workspace" style="display:flex;gap:6px;flex-wrap:wrap;margin:16px 0 12px;border-bottom:1px solid #e5e7eb;padding-bottom:10px">
         <button class="btn-secondary payment-workspace-tab active" type="button" data-payment-workspace="transactions" onclick="selectPaymentWorkspace('transactions')"><i class="fas fa-link"></i> Matched Transactions</button>
         <button class="btn-secondary payment-workspace-tab" type="button" data-payment-workspace="unmatched" onclick="selectPaymentWorkspace('unmatched')"><i class="fas fa-code-compare"></i> Unmatched <span class="badge badge-warning" id="paymentUnmatchedCount">0</span></button>
-        <button class="btn-secondary payment-workspace-tab" type="button" data-payment-workspace="duplicates" onclick="selectPaymentWorkspace('duplicates')">Possible duplicates <span class="badge badge-warning" id="paymentDuplicateCount">0</span></button>
+        <button class="btn-secondary payment-workspace-tab" type="button" data-payment-workspace="duplicates" onclick="selectPaymentWorkspace('duplicates')">Payment matches <span class="badge badge-warning" id="paymentDuplicateCount">0</span></button>
         <button class="btn-secondary payment-workspace-tab" type="button" data-payment-workspace="conflicts" onclick="selectPaymentWorkspace('conflicts')"><i class="fas fa-triangle-exclamation"></i> Conflicts &amp; Errors <span class="badge badge-warning" id="paymentConflictCount">0</span></button>
         <button class="btn-secondary payment-workspace-tab" type="button" data-payment-workspace="customers" onclick="selectPaymentWorkspace('customers')"><i class="fas fa-user-tag"></i> Customers <span class="badge badge-secondary" id="paymentCustomerCount">0</span></button>
         <button class="btn-secondary payment-workspace-tab" type="button" data-payment-workspace="mappings" onclick="selectPaymentWorkspace('mappings')"><i class="fas fa-diagram-project"></i> Accounts &amp; Items</button>
@@ -1684,7 +1684,7 @@
     <script src="./property-management/js/portfolio-search.js?v=20261216-maintenance-search"></script>
     <script src="./property-management/js/property-profile.js?v=20261212-photos-grid"></script>
     <script src="./property-management/js/marketing-gallery.js?v=20261213-photo-preview"></script>
-    <script src="./property-management/js/quickbooks.js?v=20261216-row-duplicate-review"></script>
+    <script src="./property-management/js/quickbooks.js?v=20261216-payment-matches"></script>
     <script src="./property-management/js/expense-mappings.js"></script>
     <script src="./property-management/js/expenses.js"></script>
     <script src="./property-management/js/property-overview.js"></script>
@@ -1699,8 +1699,8 @@
     <script src="./property-management/js/applications-invites.js"></script>
     <script src="./property-management/js/maintenance-overview.js?v=20261216-awaiting-qc"></script>
     <script src="./property-management/js/application-prefill.js"></script>
-    <script src="./property-management/js/notes.js?v=20261216-row-duplicate-review"></script>
-    <script src="./property-management/js/payments-search.js?v=20261216-row-duplicate-review"></script>
+    <script src="./property-management/js/notes.js?v=20261216-payment-matches"></script>
+    <script src="./property-management/js/payments-search.js?v=20261216-payment-matches"></script>
     <script src="./property-management/js/payments-charges.js?v=20261213-graphics-cache"></script>
     <script src="./property-management/js/payment-receipts.js"></script>
     <script src="./property-management/js/tenant-balances-reports.js?v=20261212-photo-notice"></script>

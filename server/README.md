@@ -25,15 +25,16 @@ To edit a flow, change its module. To add an endpoint, export its registration f
 
 No endpoint was removed or renamed. Existing `maintenance-qc.js` and `eviction-cases.js` integrations retain their registration and setup locations.
 
-## Payment duplicate review
+## Matching local collections to QuickBooks receipts
 
-Open **Payments > Possible duplicates** to compare a posted local receipt with
+Record cash and money orders locally when collected. After the deposit appears
+in QuickBooks, open **Payments > Payment matches** to compare the local collection with
 an imported or already-synced receipt for the same tenant and total. The
-**Review possible duplicate** action on either ledger row opens that payment's
+**Review payment match** action on either ledger row opens that payment's
 reviews. The Match dialog offers this action separately from linking an unused
-QuickBooks transaction. Split receipts are
-reviewed as a whole. Dates sort the list; they do not prove a match.
-Choose **Keep separate** or **Confirm duplicate** and give a reason. Confirmation
+QuickBooks transaction. Split receipts are reviewed as a whole. Dates sort
+the list; they do not prove a match.
+Choose **Keep separate** or **Confirm match** and give a reason. Confirmation
 voids only the local posting, keeps its history and the imported allocations,
 and refreshes the ledger in one MongoDB transaction. It does not write to
 QuickBooks. Credit dependencies must be resolved first. Review history shows

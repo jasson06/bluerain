@@ -69,7 +69,7 @@ function register(context) {
         if (local.duplicateReviews?.some(r => String(r.importId) === importId && r.fingerprint === fingerprint && r.decision === decision)) return;
         const payments = await context.Payment.find({projectId:propertyId,tenantId:local.tenantId}).session(session).lean();
         const pair = candidates(payments).find(p => p.localId === localId && p.importId === importId && p.fingerprint === fingerprint);
-        if (!pair) fail(409,'These payments changed. Refresh Possible duplicates and review them again.');
+        if (!pair) fail(409,'These payments changed. Refresh Payment matches and review them again.');
         const now = new Date();
         if (decision === 'duplicate') {
           const ids = new Set([localId,...pair.imported.map(p => p.id)]);
@@ -80,7 +80,7 @@ function register(context) {
           local.preVoidPostingStatus = local.postingStatus || 'posted';
           local.postingStatus = 'voided';
           local.voidedAt = now;
-          local.voidReason = `Duplicate of QuickBooks-linked payment ${importId}: ${reason.trim()}`;
+          local.voidReason = `Matched to QuickBooks-linked payment ${importId}: ${reason.trim()}`;
           local.reinstatedAt = null;
           if (local.applyTo === 'deposit' || pair.imported.some(p => p.applyTo === 'deposit')) {
             const tenant = await context.Tenant.findOne({_id:local.tenantId,projectId:propertyId}).session(session);
@@ -100,7 +100,7 @@ function register(context) {
       res.json({success:true});
     } catch (error) {
       if (!error.status) console.error('Payment duplicate review failed:',error);
-      res.status(error.status || 500).json({message:error.status ? error.message : 'Unable to save the duplicate review.'});
+      res.status(error.status || 500).json({message:error.status ? error.message : 'Unable to save the payment match review.'});
     } finally { if (session) await session.endSession(); }
   });
 }

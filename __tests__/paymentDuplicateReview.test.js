@@ -102,7 +102,7 @@ test('review screen shows both allocations and sends a decision only after expli
     loadPayments:jest.fn(),showNotification:jest.fn()});
   require('vm').runInContext(require('fs').readFileSync(require.resolve('../dist/property-management/js/notes.js'),'utf8'),ctx);
   const html=ctx.renderDuplicateReviews(data);
-  for(const label of ['Test Tenant','$1000.00','$600.00','$400.00','Keep separate','Confirm duplicate'])expect(html).toContain(label);
+  for(const label of ['Test Tenant','$1000.00','$600.00','$400.00','Keep separate','Confirm match'])expect(html).toContain(label);
   const other={...pair,localId:id(15),local:{...pair.local,note:'Unrelated local posting'},imported:[{...pair.imported[0],id:id(16)}]};
   ctx.state.duplicateReviewScope={propertyId,paymentId:pair.imported[1].id};
   const scoped=ctx.renderDuplicateReviews({...data,possibleDuplicates:[other,pair]});

@@ -456,7 +456,7 @@ serverContext.app.post('/api/properties/:propertyId/payments/:paymentId/reinstat
       const payment=await serverContext.Payment.findOne({_id:req.params.paymentId,projectId:req.params.propertyId}).session(session);
       if(!payment)throw Object.assign(new Error('Payment not found'),{status:404});
       if(payment.postingStatus!=='voided')throw Object.assign(new Error('Only voided payments can be reinstated'),{status:409});
-      if(payment.duplicateReviews?.some(r=>r.decision==='duplicate'))throw Object.assign(new Error('A confirmed duplicate cannot be reinstated as a separate payment'),{status:409});
+      if(payment.duplicateReviews?.some(r=>r.decision==='duplicate'))throw Object.assign(new Error('A posting matched to a QuickBooks receipt cannot be reinstated as a separate payment'),{status:409});
       const group=await getPaymentActionGroup(payment,session);
       if(group.some(item=>item.postingStatus!=='voided'))throw Object.assign(new Error('Part of this allocation is not voided; review the payment before continuing'),{status:409});
       const depositAmount=group.filter(item=>item.applyTo==='deposit').reduce((sum,item)=>sum+Math.max(0,Number(item.amount)||0),0);

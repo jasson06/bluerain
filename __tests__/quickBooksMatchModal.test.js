@@ -83,7 +83,7 @@ test('a linked receipt opens payment-specific duplicate review instead of offeri
   context.state.paymentWorkspace={possibleDuplicates:[{localId:'p1'}]};
   context.selectPaymentWorkspace=jest.fn();
   await context.openQuickBooksMatchModal('p1');
-  expect(modal.innerHTML).toContain('Review possible duplicate');
+  expect(modal.innerHTML).toContain('Review payment match');
   expect(modal.innerHTML).not.toContain('Link selected');
   button.click();
   expect(context.selectPaymentWorkspace).toHaveBeenCalledWith('duplicates','p1');
