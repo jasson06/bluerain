@@ -656,6 +656,8 @@ function renderPayments() {
     if (notificationIndex >= 0) state.paymentPage = Math.floor(notificationIndex / state.paymentPageSize) + 1;
     const totalPages=Math.max(1,Math.ceil(filtered.length/state.paymentPageSize));state.paymentPage=Math.min(state.paymentPage,totalPages);
     const pageStart=(state.paymentPage-1)*state.paymentPageSize,pageRows=filtered.slice(pageStart,pageStart+state.paymentPageSize);
+    const duplicatePaymentIds = new Set((state.paymentWorkspace?.possibleDuplicates || [])
+        .flatMap(pair => [pair.localId, ...pair.imported.map(part => part.id)]));
     const quickBooksStatusMessage = state.quickBooksPaymentsError
         ? `<div class="overview-alert" style="margin-bottom:12px;">${escapeHtml(state.quickBooksPaymentsError)}</div>`
         : (!state.quickBooksPaymentsConnected ? '<div class="empty-compact" data-qb-connection-notice style="margin-bottom:12px;">Connect this property to QuickBooks to match existing QuickBooks payments.</div>' : '');
@@ -732,6 +734,7 @@ function renderPayments() {
                                                         </td>
                                                      <td class="note-cell" data-label="Note">${renderPaymentNote(row)}${isVoided?`<span class="payment-void-reason">${escapeHtml(payment.voidReason||'Voided')}</span>`:''}</td>
                             <td data-label="QuickBooks" onclick="event.stopPropagation()">
+                                ${duplicatePaymentIds.has(String(payment._id)) ? `<button class="overview-row-action badge-warning" onclick="selectPaymentWorkspace('duplicates','${payment._id}')">Review possible duplicate</button>` : ''}
                                 ${isVoided
                                     ? '<span class="badge badge-warning">Voided locally</span>'
                                     : payment.quickBooks?.syncStatus === 'failed'

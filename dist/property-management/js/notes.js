@@ -654,7 +654,7 @@ async function loadPaymentWorkspace(propertyId,quiet=false){
  }
 }
 
-function selectPaymentWorkspace(tab){state.paymentWorkspaceTab=tab||'transactions';document.querySelectorAll('.payment-workspace-tab').forEach(b=>b.classList.toggle('active',b.dataset.paymentWorkspace===state.paymentWorkspaceTab));const t=document.getElementById('paymentWorkspaceTransactions'),o=document.getElementById('paymentWorkspaceOperational');if(t)t.style.display=state.paymentWorkspaceTab==='transactions'?'block':'none';if(o)o.style.display=state.paymentWorkspaceTab==='transactions'?'none':'block';renderPaymentWorkspace();}
+function selectPaymentWorkspace(tab,paymentId=''){state.duplicateReviewScope=paymentId?{propertyId:state.currentProperty._id,paymentId}:null;state.paymentWorkspaceTab=tab||'transactions';document.querySelectorAll('.payment-workspace-tab').forEach(b=>b.classList.toggle('active',b.dataset.paymentWorkspace===state.paymentWorkspaceTab));const t=document.getElementById('paymentWorkspaceTransactions'),o=document.getElementById('paymentWorkspaceOperational');if(t)t.style.display=state.paymentWorkspaceTab==='transactions'?'block':'none';if(o)o.style.display=state.paymentWorkspaceTab==='transactions'?'none':'block';renderPaymentWorkspace();}
 
 function currentPaymentPeriod(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;}
 
@@ -681,12 +681,16 @@ function paymentWorkspaceDate(v){return v?formatDateDisplay(v):'—';}
 function selectPaymentMatchStatus(status){state.paymentWorkspaceMatchStatus=status==='matched'?'matched':'unmatched';renderPaymentWorkspace();}
 
 function renderDuplicateReviews(data) {
- const pairs=data.possibleDuplicates||[];
+ const scope=state.duplicateReviewScope;
+ const paymentId=scope && scope.propertyId===state.currentProperty?._id ? scope.paymentId : '';
+ const pairs=(data.possibleDuplicates||[]).map((pair,index)=>({pair,index})).filter(({pair})=>
+   !paymentId || pair.localId===paymentId || pair.imported.some(p=>p.id===paymentId));
  const tenantName=id=>data.customers?.find(t=>String(t.tenantId)===String(id))?.tenantName||String(id);
  const detail=p=>`<div><strong>$${Number(p.amount).toFixed(2)}</strong> · ${escapeHtml(paymentWorkspaceDate(p.date))} · ${escapeHtml(p.method||'—')} · ${escapeHtml([p.applyTo,p.period,p.fee].filter(Boolean).join(' '))}<br>${escapeHtml(p.note||'No note')}<br><small>${escapeHtml([p.reference,p.invoice&&`Invoice ${p.invoice}`,`Ledger ID ${p.id}`].filter(Boolean).join(' · '))}</small></div>`;
  const history=(data.localPayments||[]).flatMap(p=>(p.duplicateReviews||[]).map(r=>`<li>${escapeHtml(paymentWorkspaceDate(r.at))} · ${escapeHtml(tenantName(p.tenantId))} · ${r.decision==='duplicate'?'Confirmed duplicate':'Kept separate'}: ${escapeHtml(r.reason)} <small>(manager ${escapeHtml(String(r.reviewer))}; local ${escapeHtml(String(p._id))}; import ${escapeHtml(String(r.importId))})</small></li>`));
  return `<div class="payments-header"><div><h3>Possible duplicates</h3><p>Same tenant and amount is not proof of a duplicate. Compare the receipts and all allocations. Closest dates are listed first.</p></div><button class="btn-secondary" onclick="loadPaymentWorkspace(state.currentProperty._id)">Refresh</button></div>
- ${pairs.length?`<div class="overview-table-wrap"><table class="overview-table"><thead><tr><th>Tenant / total</th><th>Local posting</th><th>QuickBooks import and allocations (kept)</th><th>Review</th></tr></thead><tbody>${pairs.map((p,i)=>`<tr><td>${escapeHtml(tenantName(p.tenantId))}<br>$${Number(p.total).toFixed(2)}</td><td>${detail(p.local)}</td><td>${p.imported.map(detail).join('')}</td><td><button class="overview-row-action" onclick="decidePaymentDuplicate(${i},'separate')">Keep separate</button> <button class="overview-row-action" onclick="decidePaymentDuplicate(${i},'duplicate')" ${p.hasCredit?'disabled':''}>Confirm duplicate</button>${p.hasCredit?'<p>Resolve credit allocations first.</p>':''}</td></tr>`).join('')}</tbody></table></div>`:paymentWorkspaceEmpty('fa-circle-check','No possible duplicates','No unreviewed local and imported payment pairs match.')}
+ ${paymentId?`<p>Showing reviews for the selected payment. <button class="overview-row-action" onclick="selectPaymentWorkspace('duplicates')">Show all possible duplicates</button></p>`:''}
+ ${pairs.length?`<div class="overview-table-wrap"><table class="overview-table"><thead><tr><th>Tenant / total</th><th>Unlinked local posting</th><th>QuickBooks-linked receipt and allocations (kept)</th><th>Review</th></tr></thead><tbody>${pairs.map(({pair:p,index:i})=>`<tr><td>${escapeHtml(tenantName(p.tenantId))}<br>$${Number(p.total).toFixed(2)}</td><td>${detail(p.local)}</td><td>${p.imported.map(detail).join('')}</td><td><button class="overview-row-action" onclick="decidePaymentDuplicate(${i},'separate')">Keep separate</button> <button class="overview-row-action" onclick="decidePaymentDuplicate(${i},'duplicate')" ${p.hasCredit?'disabled':''}>Confirm duplicate</button>${p.hasCredit?'<p>Resolve credit allocations first.</p>':''}</td></tr>`).join('')}</tbody></table></div>`:paymentWorkspaceEmpty('fa-circle-check','No possible duplicates','No unreviewed local and QuickBooks-linked payment pairs match.')}
  ${history.length?`<details><summary>Review history (${history.length})</summary><ul>${history.join('')}</ul></details>`:''}`;
 }
 
@@ -694,7 +698,7 @@ async function decidePaymentDuplicate(index,decision) {
  const propertyId=state.currentProperty._id,pair=state.paymentWorkspace?.possibleDuplicates?.[index];
  if(!pair)return showNotification('Refresh and review the pair again.','error');
  const reason=window.prompt(decision==='duplicate'
-   ? 'Keep the QuickBooks import and all its allocations, and void the local posting as a duplicate? Enter your reason to confirm. Nothing changes in QuickBooks.'
+   ? 'Keep the QuickBooks-linked receipt and all its allocations, and void the unlinked local posting as a duplicate? Enter your reason to confirm. Nothing changes in QuickBooks.'
    : 'Keep both payments posted? Enter the reason these are separate receipts.');
  if(reason===null)return;
  if(!reason.trim()||reason.trim().length>500)return showNotification('Enter a reason of 1–500 characters.','error');

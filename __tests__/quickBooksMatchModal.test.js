@@ -75,6 +75,21 @@ test('a suggested exact match still requires explicit confirmation', async () =>
   expect(button.click).toBeDefined();
 });
 
+test('a linked receipt opens payment-specific duplicate review instead of offering a second link',async()=>{
+  const {context,modal,fetch}=setup([]);
+  const button={addEventListener:(_event,callback)=>{button.click=callback;}};
+  const get=context.document.getElementById;
+  context.document.getElementById=id=>id==='reviewImportedDuplicate'?button:get(id);
+  context.state.paymentWorkspace={possibleDuplicates:[{localId:'p1'}]};
+  context.selectPaymentWorkspace=jest.fn();
+  await context.openQuickBooksMatchModal('p1');
+  expect(modal.innerHTML).toContain('Review possible duplicate');
+  expect(modal.innerHTML).not.toContain('Link selected');
+  button.click();
+  expect(context.selectPaymentWorkspace).toHaveBeenCalledWith('duplicates','p1');
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 test('a failed link stays open and exposes the server error', async () => {
   const {context,modal,button,error,fetch} = setup([candidate]);
   fetch.mockReset()

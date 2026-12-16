@@ -80,6 +80,7 @@ async function openQuickBooksMatchModal(paymentId) {
     if (!response.ok) throw new Error(data.message || 'Unable to load possible matches');
     if (request !== quickBooksMatchRequest || String(state.currentProperty?._id) !== String(propertyId) || modal.style.display === 'none') return;
     const payment = data.payment, candidates = data.candidates;
+    const hasDuplicate = state.paymentWorkspace?.possibleDuplicates?.some(pair => pair.localId === String(payment.id));
     const money = value => `$${Number(value).toFixed(2)}`;
     const rows = candidates.map((candidate, index) => {
       const differences = [
@@ -91,8 +92,13 @@ async function openQuickBooksMatchModal(paymentId) {
     modal.innerHTML = `<div class="modal-content" style="max-width:1000px;max-height:90vh;overflow:auto"><h2 id="quickBooksMatchTitle">Match QuickBooks payment</h2>
       <p>Local payment: <strong>${escapeHtml(payment.tenantName || 'Tenant')} · ${escapeHtml(money(payment.amount))}</strong> · ${escapeHtml(formatDateDisplay(payment.date))} · Period ${escapeHtml(payment.periodMonth || '—')}</p>
       <p class="task-meta">Choose an existing transaction to link. No payment will be created in QuickBooks. Suggestions have the same tenant and amount; review any differences before linking.</p>
-      ${rows ? `<div class="table-responsive"><table class="payments-table"><thead><tr><th>Choose</th><th>Customer</th><th>Date</th><th>Amount</th><th>Invoice period</th><th>Transaction</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p role="status">No eligible matches found. Check the tenant’s QuickBooks customer mapping and try again after the payment appears in QuickBooks.</p>'}
+      ${hasDuplicate ? '<p role="status">A receipt already linked to QuickBooks has the same tenant and amount. Review it as a possible duplicate rather than linking it again.</p><button type="button" class="btn-secondary" id="reviewImportedDuplicate">Review possible duplicate</button>' : ''}
+      ${rows ? `<div class="table-responsive"><table class="payments-table"><thead><tr><th>Choose</th><th>Customer</th><th>Date</th><th>Amount</th><th>Invoice period</th><th>Transaction</th></tr></thead><tbody>${rows}</tbody></table></div>` : hasDuplicate ? '<p>No unlinked QuickBooks transactions match.</p>' : '<p role="status">No eligible matches found. Check the tenant’s QuickBooks customer mapping and try again after the payment appears in QuickBooks.</p>'}
       <p id="quickBooksMatchError" role="alert"></p><div class="modal-buttons"><button type="button" class="btn-secondary" onclick="closeQuickBooksMatchModal()">Cancel</button>${rows ? '<button type="button" class="btn-primary" id="confirmQuickBooksMatch">Link selected</button>' : ''}</div></div>`;
+    document.getElementById('reviewImportedDuplicate')?.addEventListener('click', () => {
+      closeQuickBooksMatchModal();
+      selectPaymentWorkspace('duplicates',String(payment.id));
+    });
     const confirmButton = document.getElementById('confirmQuickBooksMatch');
     if (confirmButton) confirmButton.addEventListener('click', async () => {
       const choice = modal.querySelector('input[name="quickBooksMatchCandidate"]:checked');

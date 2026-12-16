@@ -28,7 +28,10 @@ No endpoint was removed or renamed. Existing `maintenance-qc.js` and `eviction-c
 ## Payment duplicate review
 
 Open **Payments > Possible duplicates** to compare a posted local receipt with
-an existing QuickBooks import for the same tenant and total. Split receipts are
+an imported or already-synced receipt for the same tenant and total. The
+**Review possible duplicate** action on either ledger row opens that payment's
+reviews. The Match dialog offers this action separately from linking an unused
+QuickBooks transaction. Split receipts are
 reviewed as a whole. Dates sort the list; they do not prove a match.
 Choose **Keep separate** or **Confirm duplicate** and give a reason. Confirmation
 voids only the local posting, keeps its history and the imported allocations,

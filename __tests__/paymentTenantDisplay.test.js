@@ -19,6 +19,22 @@ function setup(state) {
 }
 
 describe('payment row tenant and unit display', () => {
+    test('flags both sides of a duplicate without flagging unrelated payment rows', () => {
+        const payments = ['posted','synced','other'].map(_id => ({
+            _id, amount:675, type:'rent', applyTo:'rent', periodMonth:'2026-12', date:'2026-12-03'
+        }));
+        const context = setup({payments,tenants:[],units:[],paymentWorkspace:{
+            possibleDuplicates:[{localId:'posted',imported:[{id:'synced'}]}]
+        }});
+        const list = {innerHTML:'',querySelector:()=>null};
+        context.document.getElementById = id => id==='paymentsList'?list:null;
+        context.window.__paymentsFiltersInitialized = true;
+        Object.assign(context,{initializePaymentPeriodFilter:jest.fn(),getPaymentSearchAndSort:()=>({query:{tokens:{},text:''},sort:{key:''}}),
+            getQuickBooksPaymentMatch:()=>null,escapeHtml:String,formatDateDisplay:String,wireClickableHeaderSort:jest.fn(),updateSortArrows:jest.fn()});
+        context.renderPayments();
+        for(const id of ['posted','synced']) expect(list.innerHTML).toContain(`selectPaymentWorkspace('duplicates','${id}')`);
+        expect(list.innerHTML).not.toContain("selectPaymentWorkspace('duplicates','other')");
+    });
     test('a notification opens the page containing an older payment and highlights its row', () => {
         const payments = Array.from({length: 61}, (_, index) => ({
             _id: `payment-${index}`, amount: 10, type: 'rent', applyTo: 'rent',

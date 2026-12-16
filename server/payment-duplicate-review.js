@@ -20,7 +20,7 @@ function candidates(payments) {
   const key = (p, amount) => JSON.stringify([String(p.projectId), String(p.tenantId), cents(amount)]);
   for (const p of payments) {
     const qb = p.quickBooks || {};
-    if (qb.entityId && p.source === 'quickbooks') {
+    if (qb.entityId && (p.source === 'quickbooks' || qb.syncStatus === 'synced')) {
       const id = JSON.stringify([String(p.projectId),String(qb.connectionId),qb.realmId,qb.entityType,
         qb.parentPaymentId || qb.allocationRootId || String(p._id)]);
       if (!groups.has(id)) groups.set(id, []);
@@ -80,7 +80,7 @@ function register(context) {
           local.preVoidPostingStatus = local.postingStatus || 'posted';
           local.postingStatus = 'voided';
           local.voidedAt = now;
-          local.voidReason = `Duplicate of imported payment ${importId}: ${reason.trim()}`;
+          local.voidReason = `Duplicate of QuickBooks-linked payment ${importId}: ${reason.trim()}`;
           local.reinstatedAt = null;
           if (local.applyTo === 'deposit' || pair.imported.some(p => p.applyTo === 'deposit')) {
             const tenant = await context.Tenant.findOne({_id:local.tenantId,projectId:propertyId}).session(session);

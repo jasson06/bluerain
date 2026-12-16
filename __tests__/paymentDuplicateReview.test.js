@@ -44,6 +44,16 @@ function setup() {
   return {submit,pair,local,root,child,rows,tenant,manager,context,session};
 }
 
+test('flags the $675 postings eleven days apart when the synced receipt has local provenance',()=>{
+  const {local}=fixture();
+  Object.assign(local,{amount:675,date:'2026-12-03',method:'cash',quickBooks:{syncStatus:'pending'}});
+  const linked={...local,_id:id(5),date:'2026-12-14',source:'local',method:'online',
+    quickBooks:{entityType:'Payment',entityId:'payment-675',syncStatus:'synced'}};
+  expect(candidates([linked,local])).toEqual([expect.objectContaining({localId:local._id,importId:linked._id,total:675,days:11})]);
+  linked.quickBooks.syncStatus='pending';
+  expect(candidates([linked,local])).toEqual([]);
+});
+
 test('confirmation retains both allocation rows, counts the deposit once and is safe to repeat',async()=>{
   const {submit,local,root,rows,tenant,session,context}=setup();
   expect((await submit('duplicate')).json).toHaveBeenCalledWith({success:true});
@@ -93,6 +103,11 @@ test('review screen shows both allocations and sends a decision only after expli
   require('vm').runInContext(require('fs').readFileSync(require.resolve('../dist/property-management/js/notes.js'),'utf8'),ctx);
   const html=ctx.renderDuplicateReviews(data);
   for(const label of ['Test Tenant','$1000.00','$600.00','$400.00','Keep separate','Confirm duplicate'])expect(html).toContain(label);
+  const other={...pair,localId:id(15),local:{...pair.local,note:'Unrelated local posting'},imported:[{...pair.imported[0],id:id(16)}]};
+  ctx.state.duplicateReviewScope={propertyId,paymentId:pair.imported[1].id};
+  const scoped=ctx.renderDuplicateReviews({...data,possibleDuplicates:[other,pair]});
+  expect(scoped).not.toContain('Unrelated local posting');
+  expect(scoped).toContain("decidePaymentDuplicate(1,'duplicate')");
   await ctx.decidePaymentDuplicate(0,'duplicate');
   expect(ctx.fetch).not.toHaveBeenCalled();
   await ctx.decidePaymentDuplicate(0,'duplicate');
