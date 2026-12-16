@@ -15,6 +15,7 @@ function setGlobalMaintenanceOverviewTab(tabName) {
 }
 
 function getRecurringMaintenanceStatusLabel(status) {
+    if (status === 'awaiting-qc') return 'Awaiting QC';
     if (!status || status === 'pending') return 'Up-coming';
     if (status === 'in-progress') return 'In-progress';
     return status.charAt(0).toUpperCase() + status.slice(1);
@@ -132,8 +133,10 @@ function getFilteredGlobalMaintenanceOverviewItems(tabName, excludedFilter = '')
         if (excludedFilter !== 'property' && filters.property && getMaintenanceOverviewPropertyKey(item) !== filters.property) {
             return false;
         }
-        if (excludedFilter !== 'status' && filters.status && getMaintenanceOverviewStageValue(item, tabName) !== filters.status) {
-            return false;
+        if (excludedFilter !== 'status' && filters.status) {
+            const matches = tabName === 'recurring' ? window.RecurringMaintenanceHistory.matchesStatusFilter(item, filters.status)
+                : getMaintenanceOverviewStageValue(item, tabName) === filters.status;
+            if (!matches) return false;
         }
         if (excludedFilter !== 'date' && filters.date && getMaintenanceOverviewDateValue(item[dateField]) !== filters.date) {
             return false;
@@ -165,7 +168,9 @@ function getGlobalMaintenanceOverviewStatusOptions(tabName) {
         ...preferredOrder.filter(status => options.includes(status)),
         ...options.filter(status => !preferredOrder.includes(status)).sort()
     ];
-    return ordered.length ? ordered : preferredOrder;
+    const result = ordered.length ? ordered : preferredOrder;
+    if (tabName === 'recurring') result.push('awaiting-qc');
+    return result;
 }
 
 function renderGlobalMaintenanceRequestsOverview(items, hasFilters) {

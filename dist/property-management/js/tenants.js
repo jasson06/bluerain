@@ -7,6 +7,7 @@ function renderTenantCardActions(tenant) {
         ['edit','fa-pen','Edit tenant'],
         ['delete','fa-trash','Delete tenant'],
         ...(tenant.leaseStatus === 'terminated' ? [] : [['renew','fa-file-contract','Renew lease']]),
+        ...((tenant.leaseStatus || 'active') === 'active' && !tenant.transferTo ? [['transfer','fa-right-left','Transfer tenant']] : []),
         ['prior','fa-plus','Add previous lease'],
         ['terminate','fa-file-circle-xmark',tenant.leaseStatus === 'terminated' ? 'Review termination / move-out' : 'Terminate lease'],
         ['eviction','fa-gavel','Start eviction']
@@ -33,6 +34,7 @@ async function runTenantCardAction(button) {
     if (action === 'edit') return editTenant(tenantId);
     if (action === 'delete') return deleteTenant(tenantId);
     if (action === 'renew') return openTenantRenewal(tenantId);
+    if (action === 'transfer') return openTenantForm(tenantId, null, true);
     if (action === 'prior') return openTenantPriorLease(tenantId);
     if (action === 'terminate') return openTenantTermination(tenantId);
     if (action === 'eviction') return openEvictionCases(tenantId);
@@ -65,7 +67,20 @@ function renderTenantLeaseHistory(tenant, showCommands = true) {
     }).join('');
     const renew = tenant.leaseStatus === 'terminated' ? '' : `<button type="button" class="overview-row-action" data-tenant-id="${escapeHtml(tenant._id)}" onclick="openTenantRenewal(this.dataset.tenantId)"><i class="fas fa-file-contract" aria-hidden="true"></i> Renew lease</button>`;
     const commands = showCommands ? `<div class="tenant-lease-history-heading">${renew}<button type="button" class="overview-row-action" data-tenant-id="${escapeHtml(tenant._id)}" onclick="openTenantPriorLease(this.dataset.tenantId)"><i class="fas fa-plus" aria-hidden="true"></i> Add previous lease</button></div>` : '';
-    return `<details class="tenant-lease-history"><summary><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> Lease history (${history.length})</summary>${commands}${rows || '<p class="task-meta">No previous leases recorded.</p>'}</details>`;
+    const transfers = [['Transferred from',tenant.transferFrom],['Transferred to',tenant.transferTo]].filter(([,link]) => link?.tenantId).map(([label,link]) =>
+        `<button type="button" class="overview-row-action" data-property="${escapeHtml(link.propertyId)}" data-tenant="${escapeHtml(link.tenantId)}" onclick="openLinkedTenancy(this)">${label} ${escapeHtml(link.propertyName)} / ${escapeHtml(link.unitName)}</button>`
+    ).join('');
+    const stay = tenant.transferTo?.tenantForm ? `<p>Last lease at this property: ${escapeHtml(formatDateDisplay(tenant.transferTo.tenantForm.leaseStart))} - ${escapeHtml(formatDateDisplay(tenant.termination?.effectiveDate))} (actual move-out).</p><button type="button" class="overview-row-action" data-tenant="${escapeHtml(tenant._id)}" onclick="openTenantForm(this.dataset.tenant,'transfer')">View form before transfer</button>` : '';
+    return `${transfers || stay ? `<section class="tenant-section">${transfers}${stay}</section>` : ''}<details class="tenant-lease-history"><summary><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> Lease history (${history.length})</summary>${commands}${rows || '<p class="task-meta">No previous leases recorded.</p>'}</details>`;
+}
+
+async function openLinkedTenancy(button) {
+    const {property,tenant} = button.dataset;
+    await selectProperty(property);
+    if (String(state.currentProperty?._id) !== property || !state.tenants?.some(record => String(record._id) === tenant)) {
+        return showNotification('This linked tenancy is not available in your workspace.', 'error');
+    }
+    return viewTenantDetails(tenant);
 }
 
 async function openTenantRenewal(tenantId) {
@@ -1117,6 +1132,13 @@ async function editTenant(tenantId) {
 
 function setTenantFormHistorical(historical) {
     const form = document.getElementById('addTenantForm');
+    const review = document.getElementById('tenantTransferReview');
+    review.hidden = review.disabled = true;
+    delete form.dataset.transfer;
+    document.getElementById('leaseStatus').disabled = false;
+    document.getElementById('deposit').required = false;
+    document.getElementById('leaseStart').min = '';
+    document.getElementById('leaseStart').max = '';
     form.dataset.historical = String(historical);
     document.getElementById('tenantFormFields').disabled = historical;
     document.getElementById('tenantFormHeading').textContent = historical ? 'Previous lease: tenant form at renewal' : 'Add/Edit Tenant';
@@ -1126,17 +1148,18 @@ function setTenantFormHistorical(historical) {
     submit.disabled = historical;
 }
 
-async function openTenantForm(tenantId, leaseId) {
+async function openTenantForm(tenantId, leaseId, transfer = false) {
     try {
         const current = getWorkspaceTenantRecord(tenantId);
         if (!current) throw new Error('Tenant not found');
-        const tenant = leaseId ? current.leaseHistory?.find(lease => String(lease._id) === String(leaseId))?.tenantForm : current;
+        const tenant = leaseId === 'transfer' ? current.transferTo?.tenantForm : leaseId ? current.leaseHistory?.find(lease => String(lease._id) === String(leaseId))?.tenantForm : current;
         if (!tenant) throw new Error('Historical tenant form not found');
+        if (transfer && ((tenant.leaseStatus || 'active') !== 'active' || tenant.transferTo || !tenant.leaseStart || !tenant.unitId)) throw new Error('Transfer requires an active tenancy with a unit and a lease start date');
         const propertyId = portfolioPropertyId(tenant);
         if (!propertyId) throw new Error('Tenant property not found');
         const portfolioMode = state.portfolioMode === true;
         let tenantUnits = state.units || [];
-        if (portfolioMode && !leaseId) {
+        if (portfolioMode && !leaseId && !transfer) {
             const response = await fetch(`${API_URL}/properties/${propertyId}/units`);
             if (!response.ok) throw new Error('Unable to load tenant property units');
             const data = await response.json();
@@ -1259,7 +1282,7 @@ async function openTenantForm(tenantId, leaseId) {
         if (leaseId) {
             const property = (state.properties || []).find(item => String(item._id) === propertyId);
             propertySelect.innerHTML = `<option value="${escapeHtml(propertyId)}">${escapeHtml(property?.name || propertyId)}</option>`;
-            const unitId = String(tenant.unitId || '');
+            const unitId = String(tenant.unitId?._id || tenant.unitId || '');
             const unit = [...tenantUnits,...(state.allUnits || [])].find(item => String(item._id) === unitId);
             document.getElementById('tenantUnit').innerHTML = `<option value="${escapeHtml(unitId)}">${escapeHtml(unit ? `Unit ${unit.number}` : unitId || 'No unit')}</option>`;
         } else {
@@ -1272,14 +1295,14 @@ async function openTenantForm(tenantId, leaseId) {
         }
 
         setTenantFormHistorical(!!leaseId);
-        openModal('addTenantModal');
-
         // Update form handler for edit mode
         const form = document.getElementById('addTenantForm');
         if (leaseId) {
+            if (leaseId === 'transfer') document.getElementById('tenantFormHeading').textContent = 'Previous tenancy: form before transfer';
             form.dataset.editMode = 'false';
             delete form.dataset.tenantId;
             form.onsubmit = event => event.preventDefault();
+            openModal('addTenantModal');
             return;
         }
         const submitButton = form.querySelector('button[type="submit"]');
@@ -1290,26 +1313,138 @@ async function openTenantForm(tenantId, leaseId) {
         form.dataset.tenantId = tenantId;
         form.dataset.propertyId = propertyId;
         form.dataset.portfolioMode = portfolioMode ? 'true' : 'false';
+        if (transfer) configureTenantTransfer(tenant, propertyId, form);
 
         // Remove the previous event listener and add new one
         form.onsubmit = null;
         form.onsubmit = async (e) => {
             e.preventDefault();
-            await handleUpdateTenant(tenantId);
+            if (transfer) await submitTenantTransfer(tenantId, form);
+            else await handleUpdateTenant(tenantId);
         };
+        openModal('addTenantModal');
     } catch (error) {
         console.error('Error editing tenant:', error);
         showNotification(error.message || 'Error editing tenant', 'error');
     }
 }
 
-async function handleUpdateTenant(tenantId) {
-    const tenant = getWorkspaceTenantRecord(tenantId);
-    if (!tenant) {
-        showNotification('Tenant not found', 'error');
-        return;
-    }
+function configureTenantTransfer(tenant, propertyId, form) {
+    const destinations = (state.properties || []).filter(property => String(property._id) !== propertyId);
+    if (!destinations.length) throw new Error('No other managed property is available for this transfer');
+    const field = id => document.getElementById(id);
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const lastDay = field('transferLastDay');
+    lastDay.min = String(tenant.leaseStart).slice(0,10);
+    lastDay.max = [formatDateForInput(yesterday), String(tenant.leaseEnd || '9999-12-31').slice(0,10)].sort()[0];
+    if (lastDay.max < lastDay.min) throw new Error('Only completed moves with separate move-out and move-in dates can be recorded');
+    lastDay.value = lastDay.max;
+    form.dataset.transfer = 'true';
+    const source = state.properties.find(property => String(property._id) === propertyId);
+    const unitId = tenant.unitId?._id || tenant.unitId;
+    const unit = [tenant.unitId,...(state.units || []),...(state.allUnits || [])].find(item => String(item?._id) === String(unitId));
+    field('tenantTransferOrigin').textContent = `Moving ${tenant.name} from ${source?.name || propertyId}, unit ${unit?.number || unitId}.`;
+    field('tenantFormHeading').textContent = 'Transfer tenant';
+    field('tenantTransferReview').hidden = field('tenantTransferReview').disabled = false;
+    const property = field('tenantProperty');
+    property.disabled = false;
+    property.innerHTML = '<option value="">Select destination property</option>' + destinations.map(p => `<option value="${escapeHtml(p._id)}">${escapeHtml(p.name)}</option>`).join('');
+    property.value = '';
+    renderTenantUnitOptions([]);
+    field('leaseStart').max = field('transferReturnedAt').max = formatDateForInput(new Date());
+    field('transferReturnedAt').min = lastDay.min;
+    field('transferDisposition').value = 'maintenance';
+    for (const id of ['leaseEnd','deposit','baseRent','leaseType','fmrNotes','hubContribution','tenantContribution','additionalFeeType','additionalFeeLabel','additionalFeeAmount','waterFee','trashFee','adminFee','tenantParking','tenantAccessCode','petNonRefundableFee','petMonthlyRent','petDepositIncrease','transferFirstRent']) field(id).value = '';
+    field('leaseType').dispatchEvent(new Event('change'));
+    field('additionalFeeType').dispatchEvent(new Event('change'));
+    field('deposit').required = true;
+    field('leaseRenewal').value = 'renew';
+    field('leaseStatus').value = 'active';
+    field('leaseStatus').disabled = true;
+    form.querySelector('button[type="submit"]').textContent = 'Confirm transfer';
+    updateTenantTransferDates();
+}
 
+function updateTenantTransferDates() {
+    const date = document.getElementById('transferLastDay').value;
+    if (!date) return;
+    const period = new Date(`${date}T12:00:00`);
+    const tenant = getWorkspaceTenantRecord(document.getElementById('addTenantForm').dataset.tenantId);
+    document.getElementById('transferFinalRent').value = computeExpectedRentForMonth(tenant, period, 'rent').toFixed(2);
+    document.getElementById('transferReturnedAt').value = date;
+    period.setDate(period.getDate() + 1);
+    const start = document.getElementById('leaseStart');
+    start.min = start.value = formatDateForInput(period);
+}
+
+async function loadTenantTransferUnits(form, property) {
+    renderTenantUnitOptions([]);
+    if (!property) return;
+    try {
+        const response = await fetch(`${API_URL}/properties/${property}/units`);
+        if (!response.ok) throw new Error('Unable to load destination units');
+        const data = await response.json();
+        if (!Array.isArray(data.property?.units)) throw new Error('Unable to load destination units');
+        if (!form.dataset.transfer || document.getElementById('tenantProperty').value !== property) return;
+        const vacant = data.property.units.filter(unit => unit.status === 'vacant');
+        renderTenantUnitOptions(vacant);
+        if (!vacant.length) showNotification('This property has no vacant units.', 'info');
+    } catch (error) {
+        if (form.dataset.transfer && document.getElementById('tenantProperty').value === property) showNotification(error.message, 'error');
+    }
+}
+
+async function submitTenantTransfer(tenantId, form) {
+    const submit = form.querySelector('button[type="submit"]');
+    if (submit.disabled) return;
+    submit.disabled = true;
+    const field = id => document.getElementById(id).value;
+    const propertyId = form.dataset.propertyId;
+    try {
+        const tenant = readTenantEditForm(getWorkspaceTenantRecord(tenantId));
+        tenant.leaseStart = field('leaseStart');
+        tenant.leaseEnd = field('leaseEnd');
+        const destinationPropertyId = field('tenantProperty');
+        if (!destinationPropertyId || !tenant.unitId) throw new Error('Select a destination property and a vacant unit');
+        if (tenant.leaseEnd < tenant.leaseStart) throw new Error('Lease end cannot precede the new lease start');
+        const token = localStorage.getItem('token');
+        if (!token) throw new Error('Sign in as a manager to transfer a tenant');
+        const response = await fetch(`${API_URL}/properties/${propertyId}/tenants/${tenantId}/transfer`, {
+            method:'POST', headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`}, body:JSON.stringify({
+                destinationPropertyId, tenant, firstMonthRent:Number(field('transferFirstRent')),
+                termination:{effectiveDate:field('transferLastDay'), finalRent:Number(field('transferFinalRent')),
+                    possessionReturned:true, returnedAt:field('transferReturnedAt'), unitDisposition:field('transferDisposition')}
+            })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || 'Transfer could not be completed');
+        closeModal('addTenantModal');
+        invalidateCache('tenants','units','payments');
+        if (typeof invalidatePortfolioGraphicsCache === 'function') invalidatePortfolioGraphicsCache();
+        for (const key of Object.keys(state.portfolioPageCache || {})) {
+            if (/^\/api\/portfolio\/(summary|properties|tenants|units|rent|upcoming)\?/.test(key)) delete state.portfolioPageCache[key];
+        }
+        state.portfolioOverviewLoaded = false;
+        state.portfolioPaymentsLoaded = false;
+        state.propertyOverviewData = null;
+        showNotification('Tenant transferred. The original tenancy and ledger have been preserved.', 'success');
+        try {
+            await loadAllUnitsAndTenants();
+            if (state.currentProperty?._id) await Promise.all([loadTenants(state.currentProperty._id,true),loadUnits(state.currentProperty._id,true),loadPayments(state.currentProperty._id,true)]);
+            if (state.portfolioMode) await renderUnifiedPortfolioWorkspace(false);
+            else renderTenants();
+        } catch (error) {
+            showNotification('Transfer saved. Reload the workspace to see both records.', 'info');
+        }
+    } catch (error) {
+        showNotification(error.message, 'error');
+    } finally {
+        submit.disabled = false;
+    }
+}
+
+function readTenantEditForm(tenant) {
     const newUnitId = document.getElementById('tenantUnit').value;
 
     // Gather car info if "Has Car(s)" is checked
@@ -1349,7 +1484,7 @@ async function handleUpdateTenant(tenantId) {
         }));
     }
 
-    const tenantData = {
+    return {
         name: document.getElementById('tenantName').value,
         phone: document.getElementById('tenantPhone').value,
         email: document.getElementById('tenantEmail').value,
@@ -1394,7 +1529,12 @@ async function handleUpdateTenant(tenantId) {
         leaseStatus: document.getElementById('leaseStatus').value,
         status: tenant.status || 'active'
     };
+}
 
+async function handleUpdateTenant(tenantId) {
+    const tenant = getWorkspaceTenantRecord(tenantId);
+    if (!tenant) return showNotification('Tenant not found', 'error');
+    const tenantData = readTenantEditForm(tenant);
     if (tenantData.leaseStatus === 'terminated' && tenant.leaseStatus !== 'terminated') {
         showNotification('Use Terminate lease on the tenant card to review final rent and possession', 'error');
         return;
@@ -1503,6 +1643,8 @@ function renderTenantUnitOptions(unitsSource = [], selectedUnitId = '') {
 
 function populateUnitSelect() {
     const propSelect = document.getElementById('tenantProperty');
+    const form = document.getElementById('addTenantForm');
+    if (form?.dataset?.transfer === 'true') return loadTenantTransferUnits(form, propSelect.value);
 
     // Determine which property's units to show: selected fallback property, else current property
     let unitsSource = state.units || [];

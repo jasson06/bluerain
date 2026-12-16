@@ -330,6 +330,80 @@ describe('tenant lease history controls', () => {
         expect(form.querySelector().disabled).toBe(false);
     });
 
+    test('transfer reviews a new lease separately and submits one transfer, not an edit or a second add', async () => {
+        const {context, tenant, fields, form} = setupPortfolioTenantForms();
+        Object.assign(tenant, {parking:'Old garage', accessCode:'Old gate', deposit:900, phone:'555-1234', notesHistory:[{text:'Private note'}]});
+        context.computeExpectedRentForMonth = () => 900;
+        await context.runTenantCardAction({dataset:{tenantId:tenant._id,tenantAction:'transfer'},closest:()=>null});
+        expect(context.fetch).not.toHaveBeenCalled();
+        expect(fields.tenantTransferReview.disabled).toBe(false);
+        expect(fields.tenantProperty.innerHTML).toContain('property-a');
+        expect(fields.tenantProperty.innerHTML).not.toContain('property-b');
+        expect(fields.tenantPhone.value).toBe(tenant.phone);
+        for (const id of ['tenantParking','tenantAccessCode','baseRent','deposit','leaseEnd','transferFirstRent']) expect(fields[id].value).toBe('');
+        expect(fields.leaseStart.value).toBe('2026-01-01');
+        fields.tenantProperty.value = 'property-a';
+        context.document.getElementById('tenantUnit').value = 'unit-c';
+        fields.leaseEnd.value = '2026-12-31';
+        fields.baseRent.value = '950';
+        fields.deposit.value = '950';
+        fields.transferFirstRent.value = '450';
+        context.fetch.mockResolvedValue({ok:false,json:async()=>({message:'Destination unit is no longer vacant'})});
+        await Promise.all([form.onsubmit({preventDefault:jest.fn()}),form.onsubmit({preventDefault:jest.fn()})]);
+        expect(context.fetch).toHaveBeenCalledTimes(1);
+        const [url, options] = context.fetch.mock.calls[0];
+        expect([url,options.method]).toEqual(['/api/properties/property-b/tenants/tenant-b/transfer','POST']);
+        expect(options.headers.Authorization).toBe('Bearer Management');
+        const payload = JSON.parse(options.body);
+        expect(payload).toMatchObject({destinationPropertyId:'property-a',firstMonthRent:450,termination:{effectiveDate:'2025-12-31',finalRent:900,possessionReturned:true},tenant:{unitId:'unit-c',baseRent:950,deposit:950,parking:'',accessCode:''}});
+        expect(payload.tenant.notesHistory).toBeUndefined();
+        expect(context.showNotification).toHaveBeenCalledWith('Destination unit is no longer vacant','error');
+        expect(context.closeModal).not.toHaveBeenCalled();
+        context.fetch.mockResolvedValue({ok:true,json:async()=>({tenant:{_id:'new-tenant'}})});
+        context.state.portfolioPageCache = {'/api/portfolio/tenants?page=1':{},'/api/portfolio/units?page=1':{}};
+        for (const name of ['loadAllUnitsAndTenants','loadTenants','loadUnits','loadPayments']) context[name] = jest.fn().mockResolvedValue();
+        await form.onsubmit({preventDefault:jest.fn()});
+        expect(context.state.portfolioPageCache).toEqual({});
+        expect(context.renderUnifiedPortfolioWorkspace).toHaveBeenCalledWith(false);
+        expect(context.closeModal).toHaveBeenCalledWith('addTenantModal');
+        context.fetch.mockResolvedValue({ok:true,json:async()=>({property:{units:[]}})});
+        await context.editTenant(tenant._id);
+        expect(form.dataset.transfer).toBeUndefined();
+        expect(fields.tenantTransferReview.disabled).toBe(true);
+        expect(fields.leaseStatus.disabled).toBe(false);
+        expect(fields.tenantParking.value).toBe('Old garage');
+    });
+
+    test('transfer ignores units returned for a previously selected destination and excludes occupied units', async () => {
+        const {context,fields,form} = setupPortfolioTenantForms();
+        form.dataset.transfer = 'true';
+        fields.tenantProperty = {value:'first'};
+        let finish;
+        context.fetch.mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}));
+        const pending = context.loadTenantTransferUnits(form,'first');
+        fields.tenantProperty.value = 'second';
+        context.fetch.mockResolvedValue({ok:true,json:async()=>({property:{units:[{_id:'available',status:'vacant'},{_id:'taken',status:'occupied'}]}})});
+        await context.loadTenantTransferUnits(form,'second');
+        finish({ok:true,json:async()=>({property:{units:[{_id:'wrong',status:'vacant'}]}})});
+        await pending;
+        expect(context.renderTenantUnitOptions).toHaveBeenLastCalledWith([{_id:'available',status:'vacant'}]);
+    });
+
+    test('a subsequent transfer keeps both links and shows the original form read-only', async () => {
+        const {context,tenant,fields} = setupPortfolioTenantForms();
+        tenant.leaseStatus = 'terminated';
+        tenant.termination = {effectiveDate:'2025-07-14'};
+        tenant.transferFrom = {tenantId:'a',propertyId:'p1',propertyName:'A',unitName:'101'};
+        tenant.transferTo = {tenantId:'c',propertyId:'p3',propertyName:'C',unitName:'103',tenantForm:{...tenant,name:'Name at move-out'}};
+        const history = context.renderTenantLeaseHistory(tenant);
+        for (const text of ['Transferred from A / 101','Transferred to C / 103','2025-07-14','View form before transfer']) expect(history).toContain(text);
+        expect(context.renderTenantCardActions(tenant)).not.toContain('data-tenant-action="transfer"');
+        await context.openTenantForm(tenant._id,'transfer');
+        expect(fields.tenantName.value).toBe('Name at move-out');
+        expect(fields.tenantFormFields.disabled).toBe(true);
+        expect(context.fetch).not.toHaveBeenCalled();
+    });
+
     test('portfolio termination reviews and saves the correct tenant without changing selected property', async () => {
         const {context,fields,terminationModal} = setupPortfolioTenantForms();
         context.computeExpectedRentForMonth = jest.fn(() => 900);
@@ -387,7 +461,7 @@ describe('tenant lease history controls', () => {
         const {html} = renderCard(mode);
         expect(html).toContain('class="tenant-card-actions-menu"');
         expect(html).toContain('aria-label="Tenant actions"');
-        for (const action of ['edit','delete','renew','prior','terminate','eviction']) {
+        for (const action of ['edit','delete','renew','transfer','prior','terminate','eviction']) {
             expect(html).toContain(`data-tenant-action="${action}"`);
         }
         expect(html).not.toContain('class="tenant-lease-history-heading"');

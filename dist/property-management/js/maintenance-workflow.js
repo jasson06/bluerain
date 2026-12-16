@@ -478,10 +478,12 @@ function getPortfolioMaintenanceRenderContext(item) {
         ? `Unit ${unit.number || unit.unitNumber || unit.label || ''}`.trim()
         : (item?.unitLabel || item?.unitNumber || item?.unit || 'None');
 
+    const names = maintenanceSearchNames(item, propertyLabel);
     return {
         projectId,
         propertyLabel,
-        unitLabel
+        unitLabel,
+        nameFilters: `data-property-name="${escapeHtml(names.property)}" data-vendor="${escapeHtml(names.vendor)}"`
     };
 }
 
@@ -1069,7 +1071,7 @@ function enterRecurringMaintenanceRowEditMode(row, schedule, options = {}) {
 }
 
 function renderPortfolioMaintenanceRequestCard(request) {
-    const { projectId, propertyLabel, unitLabel } = getPortfolioMaintenanceRenderContext(request);
+    const { projectId, propertyLabel, unitLabel, nameFilters } = getPortfolioMaintenanceRenderContext(request);
     const savingIndicator = getPortfolioMaintenanceSavingIndicator(request._id, 'request', 'card');
     const workflowStage = getMaintenanceWorkflowStage(request);
     const workflowLabel = getMaintenanceWorkflowStageLabel(workflowStage);
@@ -1089,7 +1091,7 @@ function renderPortfolioMaintenanceRequestCard(request) {
     const dataStatus = workflowStage.replace(/"/g, '&quot;');
     const dataLegacyStatus = statusValue.replace(/"/g, '&quot;');
     return `
-        <div class="maintenance-card compact-maintenance-card" data-portfolio-filter-item="true" data-maint-id="${request._id}" data-maint-source="request" data-project-id="${projectId}" data-property="${dataProp}" data-unit="${dataUnit}" data-type="request" data-status="${dataStatus}" data-legacy-status="${dataLegacyStatus}" style="position:relative;border:1.5px solid #e1e8ed;box-shadow:0 2px 8px rgba(44,62,80,0.07);margin-bottom:12px;font-size:0.93em;border-radius:8px;overflow:visible;">
+        <div class="maintenance-card compact-maintenance-card" data-portfolio-filter-item="true" data-maint-id="${request._id}" data-maint-source="request" data-project-id="${projectId}" ${nameFilters} data-property="${dataProp}" data-unit="${dataUnit}" data-type="request" data-status="${dataStatus}" data-legacy-status="${dataLegacyStatus}" style="position:relative;border:1.5px solid #e1e8ed;box-shadow:0 2px 8px rgba(44,62,80,0.07);margin-bottom:12px;font-size:0.93em;border-radius:8px;overflow:visible;">
             ${savingIndicator}
             <div class="maintenance-header" style="padding:10px 14px;border-bottom:1px solid #e1e8ed;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
                 <div>
@@ -1133,7 +1135,7 @@ function renderPortfolioMaintenanceRequestCard(request) {
 }
 
 function renderPortfolioMaintenanceRequestRow(request) {
-    const { projectId, propertyLabel, unitLabel } = getPortfolioMaintenanceRenderContext(request);
+    const { projectId, propertyLabel, unitLabel, nameFilters } = getPortfolioMaintenanceRenderContext(request);
     const savingIndicator = getPortfolioMaintenanceSavingIndicator(request._id, 'request', 'row');
     const workflowStage = getMaintenanceWorkflowStage(request);
     const statusValue = String(request.status || 'pending').toLowerCase();
@@ -1149,7 +1151,7 @@ function renderPortfolioMaintenanceRequestRow(request) {
     const dataStatus = workflowStage.replace(/"/g, '&quot;');
     const dataLegacyStatus = statusValue.replace(/"/g, '&quot;');
     return `
-        <tr data-maint-id="${request._id}" data-maint-source="request" data-project-id="${projectId}" data-portfolio-filter-item="true" data-property="${dataProp}" data-unit="${dataUnit}" data-type="request" data-status="${dataStatus}" data-legacy-status="${dataLegacyStatus}" style="border-bottom:1px solid #e5e7eb;">
+        <tr data-maint-id="${request._id}" data-maint-source="request" data-project-id="${projectId}" data-portfolio-filter-item="true" ${nameFilters} data-property="${dataProp}" data-unit="${dataUnit}" data-type="request" data-status="${dataStatus}" data-legacy-status="${dataLegacyStatus}" style="border-bottom:1px solid #e5e7eb;">
             <td style="padding:8px 8px;font-weight:600;color:#217dbb;">${propertyLabel || '—'}</td>
             <td style="padding:8px 8px;white-space:nowrap;">${unitLabel || '—'}</td>
             <td style="padding:8px 8px;font-weight:600;color:#217dbb;">Request</td>
@@ -1174,7 +1176,7 @@ function renderPortfolioMaintenanceRequestRow(request) {
 }
 
 function renderPortfolioRecurringMaintenanceCard(schedule) {
-    const { projectId, propertyLabel, unitLabel } = getPortfolioMaintenanceRenderContext(schedule);
+    const { projectId, propertyLabel, unitLabel, nameFilters } = getPortfolioMaintenanceRenderContext(schedule);
     const savingIndicator = getPortfolioMaintenanceSavingIndicator(schedule._id, 'recurring', 'card');
     const statusRaw = String(schedule.status || 'pending').toLowerCase();
     const dataProp = String(propertyLabel || '').toLowerCase().replace(/"/g, '&quot;');
@@ -1183,7 +1185,7 @@ function renderPortfolioRecurringMaintenanceCard(schedule) {
     const costLabel = formatMaintenanceCost(schedule.cost);
     const historyHtml = renderScheduleHistory(schedule.history, { variant: 'panel', schedule: { ...schedule, projectId: schedule.projectId || state.currentProperty?._id } });
     return `
-        <div class="maintenance-card compact-maintenance-card" data-portfolio-filter-item="true" data-maint-id="${schedule._id}" data-maint-source="recurring" data-project-id="${projectId}" data-property="${dataProp}" data-unit="${dataUnit}" data-type="recurring" data-status="${statusRaw}" style="position:relative;border:1.5px solid #e1e8ed;box-shadow:0 2px 8px rgba(44,62,80,0.07);margin-bottom:12px;font-size:0.92em;border-radius:8px;overflow:visible;">
+        <div class="maintenance-card compact-maintenance-card" data-portfolio-filter-item="true" data-maint-id="${schedule._id}" data-maint-source="recurring" data-project-id="${projectId}" ${nameFilters} data-property="${dataProp}" data-unit="${dataUnit}" data-type="recurring" data-status="${statusRaw}" style="position:relative;border:1.5px solid #e1e8ed;box-shadow:0 2px 8px rgba(44,62,80,0.07);margin-bottom:12px;font-size:0.92em;border-radius:8px;overflow:visible;">
             ${savingIndicator}
             <div class="maintenance-header" style="padding:10px 14px;border-bottom:1px solid #e1e8ed;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
                 <div>
@@ -1215,7 +1217,7 @@ function renderPortfolioRecurringMaintenanceCard(schedule) {
 }
 
 function renderPortfolioRecurringMaintenanceRow(schedule) {
-    const { projectId, propertyLabel, unitLabel } = getPortfolioMaintenanceRenderContext(schedule);
+    const { projectId, propertyLabel, unitLabel, nameFilters } = getPortfolioMaintenanceRenderContext(schedule);
     const savingIndicator = getPortfolioMaintenanceSavingIndicator(schedule._id, 'recurring', 'row');
     const statusRaw = String(schedule.status || 'pending').toLowerCase();
     const selectedVendorId = schedule.assignedVendor?._id || schedule.assignedVendor || '';
@@ -1230,7 +1232,7 @@ function renderPortfolioRecurringMaintenanceRow(schedule) {
     const dataUnit = String(unitLabel || '').toLowerCase().replace(/"/g, '&quot;');
     const dataStatus = statusRaw.replace(/"/g, '&quot;');
     return `
-        <tr data-maint-id="${schedule._id}" data-maint-source="recurring" data-project-id="${projectId}" data-portfolio-filter-item="true" data-property="${dataProp}" data-unit="${dataUnit}" data-type="recurring" data-status="${dataStatus}" style="border-bottom:1px solid #e5e7eb;">
+        <tr data-maint-id="${schedule._id}" data-maint-source="recurring" data-project-id="${projectId}" data-portfolio-filter-item="true" ${nameFilters} data-property="${dataProp}" data-unit="${dataUnit}" data-type="recurring" data-status="${dataStatus}" style="border-bottom:1px solid #e5e7eb;">
             <td style="padding:8px 8px;font-weight:600;color:#217dbb;">${propertyLabel || '—'}</td>
             <td style="padding:8px 8px;white-space:nowrap;">${unitLabel || '—'}</td>
             <td style="padding:8px 8px;font-weight:600;color:#217dbb;">Recurring</td>

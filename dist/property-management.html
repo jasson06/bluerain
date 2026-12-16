@@ -943,6 +943,21 @@
     <h2 id="tenantFormHeading">Add/Edit Tenant</h2>
     <form id="addTenantForm">
         <fieldset id="tenantFormFields" style="display:contents">
+        <fieldset id="tenantTransferReview" hidden disabled>
+            <legend>Review transfer</legend>
+            <p id="tenantTransferOrigin"></p>
+            <p>Choose the destination property and vacant unit below. Payments, deposit funds, notes, and previous leases stay at the original property. Enter both charges explicitly; they are not automatically prorated.</p>
+            <div class="form-row">
+                <div class="form-group"><label for="transferLastDay">Last day at old property</label><input id="transferLastDay" type="date" required onchange="updateTenantTransferDates()"></div>
+                <div class="form-group"><label for="transferReturnedAt">Possession returned on</label><input id="transferReturnedAt" type="date" required></div>
+                <div class="form-group"><label for="transferDisposition">Release old unit as</label><select id="transferDisposition" required><option value="maintenance">Maintenance / turnover</option><option value="vacant">Vacant / ready</option></select></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label for="transferFinalRent">Old final-month rent and fees ($)</label><input id="transferFinalRent" type="number" min="0" step="0.01" required></div>
+                <div class="form-group"><label for="transferFirstRent">New first-month rent and fees ($)</label><input id="transferFirstRent" type="number" min="0" step="0.01" required></div>
+            </div>
+            <p>Review the new lease below. Lease start is the first day at the new property. Only completed moves can be recorded.</p>
+        </fieldset>
         <!-- Row 1: Name, Phone, Email -->
         <div class="form-row">
             <div class="form-group">
@@ -1659,13 +1674,13 @@
 
 
     <link rel="stylesheet" href="/maintenance-history.css?v=20261213-save-login">
-    <script src="/maintenance-history.js?v=20261111-clickable-invoices"></script>
-    <script src="./property-management/js/maintenance-workflow.js?v=20261213-graphics-cache"></script>
+    <script src="/maintenance-history.js?v=20261216-awaiting-qc"></script>
+    <script src="./property-management/js/maintenance-workflow.js?v=20261216-maintenance-search"></script>
     <script src="./property-management/js/application-core.js"></script>
     <script src="./property-management/js/applications-search.js"></script>
     <script src="./property-management/js/global-search.js"></script>
     <script src="./property-management/js/portfolio-records.js"></script>
-    <script src="./property-management/js/portfolio-search.js?v=20261115-drawer-filter-scope"></script>
+    <script src="./property-management/js/portfolio-search.js?v=20261216-maintenance-search"></script>
     <script src="./property-management/js/property-profile.js?v=20261212-photos-grid"></script>
     <script src="./property-management/js/marketing-gallery.js?v=20261213-photo-preview"></script>
     <script src="./property-management/js/quickbooks.js?v=20261116-credit-allocation-alerts"></script>
@@ -1676,12 +1691,12 @@
     <script src="./property-management/js/property-viewport-layout.js?v=20261007-viewport-fill"></script>
     <script src="./property-management/js/shared-utilities.js?v=20261213-unit-refresh"></script>
     <script src="./property-management/js/units.js?v=20261216-lease-history"></script>
-    <script src="./property-management/js/tenants.js?v=20261216-dark-surfaces"></script>
-    <script src="./property-management/js/maintenance-requests.js?v=20261213-save-login"></script>
+    <script src="./property-management/js/tenants.js?v=20261216-tenant-transfer"></script>
+    <script src="./property-management/js/maintenance-requests.js?v=20261216-maintenance-search"></script>
     <script src="./property-management/js/maintenance-schedules.js?v=20261111-selected-invoices"></script>
     <script src="./property-management/js/documents-announcements.js?v=20261216-dark-surfaces"></script>
     <script src="./property-management/js/applications-invites.js"></script>
-    <script src="./property-management/js/maintenance-overview.js?v=20261115-action-invoices"></script>
+    <script src="./property-management/js/maintenance-overview.js?v=20261216-awaiting-qc"></script>
     <script src="./property-management/js/application-prefill.js"></script>
     <script src="./property-management/js/notes.js?v=20261216-dark-surfaces"></script>
     <script src="./property-management/js/payments-search.js?v=20261116-match-review"></script>
@@ -1689,14 +1704,14 @@
     <script src="./property-management/js/payment-receipts.js"></script>
     <script src="./property-management/js/tenant-balances-reports.js?v=20261212-photo-notice"></script>
     <script src="./property-management/js/modals-loaders.js"></script>
-    <script src="./property-management/js/portfolio-dashboard.js?v=20261216-dark-surfaces"></script>
+    <script src="./property-management/js/portfolio-dashboard.js?v=20261216-maintenance-search"></script>
     <script src="./property-management/js/portfolio-workspace.js"></script>
     <script src="./property-management/js/portfolio-tasks-mobile.js"></script>
-    <script src="./property-management/js/portfolio-details.js?v=20261115-drawer-filter-scope"></script>
+    <script src="./property-management/js/portfolio-details.js?v=20261216-maintenance-search"></script>
     <script src="./property-management/js/application-ui.js"></script>
     <script src="./property-management/js/notification-links.js"></script>
-    <script src="./property-management/js/property-management.js?v=20261216-dark-surfaces"></script>
-<script src="./property-management/js/portfolio-pagination.js?v=20261213-graphics-loading"></script>
+    <script src="./property-management/js/property-management.js?v=20261216-awaiting-qc"></script>
+<script src="./property-management/js/portfolio-pagination.js?v=20261216-maintenance-search"></script>
 
 <script src="./property-management/js/property-management-account.js"></script>
 <script src="./property-management/js/property-management-toolbar.js"></script>

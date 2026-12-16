@@ -12,8 +12,8 @@ function initializePortfolioDetailsSearch(root = document) {
 
     search.addEventListener('input', () => {
         positionPortfolioDetailsSearchSuggestions(root);
-        autoSuggestPortfolioDetails(root);
         showPortfolioDetailsSearchSuggestions(true, root);
+        autoSuggestPortfolioDetails(root);
         debouncedRender();
     });
     search.addEventListener('change', () => {
@@ -65,8 +65,16 @@ function initializePortfolioDetailsSearch(root = document) {
 }
 
 function parsePortfolioDetailsSearch(queryStr) {
-    const tokens = { nameList: [], propertyList: [], unitList: [], statusList: [], typeList: [], balanceFlags: [], text: '' };
-    const parts = (queryStr || '').trim().split(/\s+/).filter(Boolean);
+    const tokens = { nameList: [], propertyList: [], vendorList: [], unitList: [], statusList: [], typeList: [], balanceFlags: [], text: '' };
+    let remaining = queryStr || '';
+    if (state.currentPortfolioDetailsType === 'maintenance') {
+        // Property and vendor names can span words, up to the next filter.
+        remaining = remaining.replace(/(?:^|\s)(property|vendor):\s*(.*?)(?=\s+(?:name|property|vendor|unit|status|type|balance):|$)/gi, (_, field, name) => {
+            tokens[field.toLowerCase() === 'property' ? 'propertyList' : 'vendorList'].push(name);
+            return ' ';
+        });
+    }
+    const parts = remaining.trim().split(/\s+/).filter(Boolean);
     const rest = [];
     for (const part of parts) {
         const low = part.toLowerCase();
@@ -82,6 +90,7 @@ function parsePortfolioDetailsSearch(queryStr) {
     const norm = (arr) => Array.from(new Set(arr.map(v => String(v).trim().toLowerCase()).filter(Boolean)));
     tokens.nameList = norm(tokens.nameList);
     tokens.propertyList = norm(tokens.propertyList);
+    tokens.vendorList = norm(tokens.vendorList);
     tokens.unitList = norm(tokens.unitList);
     tokens.statusList = norm(tokens.statusList);
     tokens.typeList = norm(tokens.typeList);
@@ -104,10 +113,11 @@ function renderPortfolioDetailsFilterChips(tokens, root = document) {
     if (!container) return;
     const isRentDetails = state.currentPortfolioDetailsType === 'rent';
     const mkChip = (k, v, disp) =>
-        `<span class="filter-chip" data-key="${k}" data-value="${v}" style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#eef2f7;color:#374151;border:1px solid #e5e7eb;font-size:.85em;"><span style="color:#0b5cab;font-weight:600">${k}</span><span>${disp ?? v}</span><button class="chip-remove" style="background:transparent;border:none;color:#6b7280;cursor:pointer;font-weight:700;">×</button></span>`;
+        `<span class="filter-chip" data-key="${k}" data-value="${escapeHtml(v)}" style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#eef2f7;color:#374151;border:1px solid #e5e7eb;font-size:.85em;"><span style="color:#0b5cab;font-weight:600">${k}</span><span>${escapeHtml(disp ?? v)}</span><button class="chip-remove" style="background:transparent;border:none;color:#6b7280;cursor:pointer;font-weight:700;">×</button></span>`;
     const chips = [];
     tokens.nameList.forEach(v => chips.push(mkChip('name:', v)));
     tokens.propertyList.forEach(v => chips.push(mkChip('property:', v)));
+    tokens.vendorList.forEach(v => chips.push(mkChip('vendor:', v)));
     tokens.unitList.forEach(v => chips.push(mkChip('unit:', v)));
     tokens.statusList.forEach(v => chips.push(mkChip('status:', v)));
     tokens.typeList.forEach(v => chips.push(mkChip('type:', v)));
@@ -137,6 +147,7 @@ function removePortfolioDetailsFilterToken(key, value, root = document) {
     switch (key) {
         case 'name:': rem(tokens.nameList); break;
         case 'property:': rem(tokens.propertyList); break;
+        case 'vendor:': rem(tokens.vendorList); break;
         case 'unit:': rem(tokens.unitList); break;
         case 'status:': rem(tokens.statusList); break;
         case 'type:': rem(tokens.typeList); break;
@@ -144,7 +155,8 @@ function removePortfolioDetailsFilterToken(key, value, root = document) {
     }
     const parts = [];
     if (tokens.nameList.length) parts.push(`name:${tokens.nameList.join(',')}`);
-    if (tokens.propertyList.length) parts.push(`property:${tokens.propertyList.join(',')}`);
+    for (const property of tokens.propertyList) parts.push(`property:${property}`);
+    for (const vendor of tokens.vendorList) parts.push(`vendor:${vendor}`);
     if (tokens.unitList.length) parts.push(`unit:${tokens.unitList.join(',')}`);
     if (tokens.statusList.length) parts.push(`status:${tokens.statusList.join(',')}`);
     if (tokens.typeList.length) parts.push(`type:${tokens.typeList.join(',')}`);
@@ -183,6 +195,7 @@ function renderPortfolioDetailsSuggestionTokens(root = document) {
     const tokens = isRentDetails
         ? ['name:', 'property:', 'unit:', 'status:', 'type:', 'balance:']
         : ['name:', 'property:', 'unit:', 'status:', 'type:'];
+    if (state.currentPortfolioDetailsType === 'maintenance') tokens.push('vendor:');
     list.innerHTML = tokens.map(k =>
         `<li class='suggest-item' data-token='${k}' style='padding:8px 12px;cursor:pointer;display:flex;gap:8px;align-items:center;'><span style='font-weight:600;color:#1f2937'>${k}</span><span style='font-size:.85em;color:#6b7280'>Add ${k} filter</span></li>`
     ).join('');
@@ -202,7 +215,11 @@ function showPortfolioDetailsValueSuggestions(token, root = document) {
     const backBtn = root.querySelector('#portfolioDetailsSuggestBack');
     if (!list || !values || !title) return;
     let items = [];
-    if (token === 'property:') {
+    if (state.currentPortfolioDetailsType === 'maintenance' && ['property:', 'vendor:'].includes(token)) {
+        const rows = root.querySelectorAll('#portfolioDetailsTbody [data-maint-source]');
+        const names = Array.from(rows, row => token === 'property:' ? row.dataset.propertyName : row.dataset.vendor);
+        items = Array.from(new Set(names.filter(Boolean))).sort((a,b) => a.localeCompare(b)).map(name => ({label:name, value:name}));
+    } else if (token === 'property:') {
         // For Applications & Invites (Portfolio), derive property values from the
         // current table rows so filters use the actual address text that is shown
         // in the "Property" column instead of the internal property name.
@@ -269,7 +286,7 @@ function showPortfolioDetailsValueSuggestions(token, root = document) {
     if (backBtn) backBtn.style.display = 'inline';
     list.style.display = 'none';
     values.innerHTML = items.map(it =>
-        `<li class='suggest-value' data-token='${token}' data-value='${it.value}' style='padding:8px 12px;cursor:pointer;display:flex;gap:8px;align-items:center;'><span style='font-weight:600;color:#1f2937'>${it.label}</span></li>`
+        `<li class="suggest-value" data-token="${token}" data-value="${escapeHtml(it.value)}" style="padding:8px 12px;cursor:pointer;display:flex;gap:8px;align-items:center;"><span style="font-weight:600;color:#1f2937">${escapeHtml(it.label)}</span></li>`
     ).join('');
     values.style.display = items.length ? 'block' : 'none';
 }
@@ -277,7 +294,7 @@ function showPortfolioDetailsValueSuggestions(token, root = document) {
 function autoSuggestPortfolioDetails(root = document) {
     const input = root.querySelector('#portfolioDetailsSearchBar');
     const val = (input?.value || '').trim();
-    const m = val.match(/(name:|property:|unit:|status:|type:|balance:)([^\s]*)$/i);
+    const m = val.match(/(name:|property:|vendor:|unit:|status:|type:|balance:)([^\s]*)$/i);
     if (!m) {
         renderPortfolioDetailsSuggestionTokens(root);
         return;
@@ -303,6 +320,8 @@ function renderFilteredPortfolioDetailsRows(root = document) {
     const rows = Array.from(tbody.querySelectorAll('[data-portfolio-filter-item="true"], tr')).filter(row => !row.closest('.rm-expanded-row'));
     Array.from(rows).forEach(row => {
         const prop = (row.dataset.property || '').toLowerCase();
+        const propertyName = (row.dataset.propertyName || '').toLowerCase();
+        const vendor = (row.dataset.vendor || '').toLowerCase();
         const unit = (row.dataset.unit || '').toLowerCase();
         const name = (row.dataset.name || '').toLowerCase();
         const status = (row.dataset.status || '').toLowerCase();
@@ -311,16 +330,17 @@ function renderFilteredPortfolioDetailsRows(root = document) {
         const balance = (row.dataset.balance || '').toLowerCase();
         const textContent = (row.textContent || '').toLowerCase();
 
-        const hitText = !text || textContent.includes(text) || prop.includes(text) || unit.includes(text) || name.includes(text) || status.includes(text) || legacyStatus.includes(text) || type.includes(text);
+        const hitText = !text || textContent.includes(text) || prop.includes(text) || propertyName.includes(text) || vendor.includes(text) || unit.includes(text) || name.includes(text) || status.includes(text) || legacyStatus.includes(text) || type.includes(text);
         const hitName = !tokens.nameList.length || tokens.nameList.some(v => name.includes(v));
-        const hitProp = !tokens.propertyList.length || tokens.propertyList.some(v => prop.includes(v));
+        const hitProp = !tokens.propertyList.length || tokens.propertyList.some(v => prop.includes(v) || propertyName.includes(v));
+        const hitVendor = !tokens.vendorList.length || tokens.vendorList.some(v => vendor.includes(v));
         const hitUnit = !tokens.unitList.length || tokens.unitList.some(v => unit.includes(v));
         const hitStatus = !tokens.statusList.length || tokens.statusList.some(v => v === status || v === legacyStatus);
         const hitType = !tokens.typeList.length || tokens.typeList.some(v => type.includes(v));
         // Only apply balance filters on the rent (Tenants with Outstanding Balance) view
         const hitBalance = !isRentDetails || !tokens.balanceFlags.length || tokens.balanceFlags.includes(balance);
 
-        const show = hitText && hitName && hitProp && hitUnit && hitStatus && hitType && hitBalance;
+        const show = hitText && hitName && hitProp && hitVendor && hitUnit && hitStatus && hitType && hitBalance;
         row.style.display = show ? '' : 'none';
         if (show) anyVisible = true;
     });

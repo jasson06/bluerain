@@ -66,6 +66,30 @@ function setup() {
     return { api, schedule, entry, fields, cancel, form, errorBox, listeners, dialog, panel, otherPanel, trigger, context, window, open, submit };
 }
 
+test('Awaiting QC finds any unreviewed visit without replacing the schedule status or other filters', () => {
+    const { context } = setup();
+    const script = name => fs.readFileSync(path.join(dist, 'property-management/js', name), 'utf8');
+    vm.runInContext(script('maintenance-requests.js').split('// Maintenance Request Management')[0], context);
+    vm.runInContext(script('maintenance-overview.js'), context);
+    const nodes = {};
+    context.document.getElementById = id => nodes[id] ||= {};
+    context.currentMaintenanceTab = 'schedules';
+    const schedule = { status: 'pending', unitId: '4', history: [{qcStatus:'approved'}, {qcStatus:'awaiting-qc'}] };
+    context.state = { maintenanceSchedules: [schedule, {...schedule, unitId:'5'}, {status:'pending', unitId:'4', history:[{qcStatus:'rework'}]}] };
+    const filters = context.getPropertyMaintenanceFilterState();
+    Object.assign(filters, {status:'awaiting-qc', unit:'4'});
+    context.renderPropertyMaintenanceFilterBar();
+    expect(nodes.propertyMaintenanceStatusFilter.innerHTML).toContain('value="awaiting-qc" selected>Awaiting QC</option>');
+    expect(context.getFilteredPropertyMaintenanceItems()).toEqual([schedule]);
+    schedule.history[1].qcStatus = 'approved';
+    expect(context.getFilteredPropertyMaintenanceItems()).toEqual([]);
+    filters.status = 'pending';
+    expect(context.getFilteredPropertyMaintenanceItems()).toHaveLength(2);
+    context.currentMaintenanceTab = 'requests';
+    context.renderPropertyMaintenanceFilterBar();
+    expect(nodes.propertyMaintenanceStatusFilter.innerHTML).not.toContain('Awaiting QC');
+});
+
 test('each completion has separate accessible hover edit and delete controls', () => {
     const { api, schedule } = setup();
     const html = api.render(schedule);

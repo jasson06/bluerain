@@ -105,7 +105,8 @@ module.exports = function paymentBalances(serverContext) {
 
   async function refreshTenant(tenantId, session) {
     const paymentsQuery = serverContext.Payment.find({tenantId}), tenantQuery = serverContext.Tenant.findById(tenantId);
-    const [payments,tenant] = await Promise.all([session ? paymentsQuery.session(session) : paymentsQuery, session ? tenantQuery.session(session) : tenantQuery]);
+    const [payments,tenant] = session ? [await paymentsQuery.session(session), await tenantQuery.session(session)]
+      : await Promise.all([paymentsQuery, tenantQuery]);
     const writes = [];
     for (const payment of payments) {
       const previousBalance = payment.balance;

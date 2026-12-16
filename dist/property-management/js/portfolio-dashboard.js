@@ -804,10 +804,19 @@ function renderPortfolioTenantGridView(){const root=document.getElementById('por
 function renderPortfolioTenantsWorkspace(){const toggle=document.getElementById('portfolioWorkspaceTypeToggle');if(!toggle)return;const view=getPortfolioTenantWorkspaceView();toggle.hidden=false;toggle.innerHTML=`<span class="portfolio-maintenance-view-toggle"><button class="${view==='list'?'active':''}" data-tenant-view="list" title="List view"><i class="fas fa-list"></i></button><button class="${view==='grid'?'active':''}" data-tenant-view="grid" title="Grid view"><i class="fas fa-table-cells-large"></i></button></span>`;if(view==='grid')renderPortfolioTenantGridView();else enhancePortfolioTenantListView();}
 
 function filterPortfolioMaintenanceWorkspaceItems(items, statusFilter, type) {
-    const query = String(document.getElementById('portfolioComparisonSearch')?.value || '').toLowerCase();
+    const search = document.getElementById('portfolioComparisonSearch')?.value;
+    const { field, term } = parseMaintenanceSearch(search);
+    const query = term.toLowerCase();
     return items.filter(item => {
-        if (statusFilter && getPortfolioMaintenanceStatusValue(item, type) !== statusFilter) return false;
-        return !query || `${item.title || item.issue || ''} ${item.description || ''} ${portfolioPropertyName(portfolioPropertyId(item))}`.toLowerCase().includes(query);
+        if (statusFilter) {
+            const matches = type === 'recurring' ? window.RecurringMaintenanceHistory.matchesStatusFilter(item, statusFilter)
+                : getPortfolioMaintenanceStatusValue(item, type) === statusFilter;
+            if (!matches) return false;
+        }
+        if (!query) return true;
+        const names = maintenanceSearchNames(item, portfolioPropertyName(portfolioPropertyId(item)));
+        const text = field ? names[field] : `${item.title || item.issue || ''} ${item.description || ''} ${names.property} ${names.vendor} ${item.assignedTo || ''}`;
+        return text.toLowerCase().includes(query);
     });
 }
 

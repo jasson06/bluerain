@@ -545,7 +545,9 @@ module.exports = function createFlow(serverContext) {
       const filter = referenceFilter(req.query);
       if (req.query.unitId) filter.unitId = req.query.unitId;
       const requestedStatus = req.query.status || (req.query.filter !== 'all' ? req.query.filter : '');
-      if (requestedStatus) {
+      if (req.query.kind === 'recurring' && requestedStatus === 'awaiting-qc') {
+        filter['history.qcStatus'] = 'awaiting-qc';
+      } else if (requestedStatus) {
         const statuses = listFrom(requestedStatus);
         if (req.query.kind !== 'recurring' && (statuses.includes('in-progress') || statuses.includes('current'))) {
           statuses.push('pending');
@@ -554,7 +556,22 @@ module.exports = function createFlow(serverContext) {
       }
       if (req.query.priority) filter.priority = { $in: listFrom(req.query.priority) };
       if (req.query.workflowStage) filter.workflowStage = { $in: listFrom(req.query.workflowStage) };
-      if (req.query.search) filter.$or = ['title','description','assignedTo'].map(field => ({ [field]: regex(req.query.search) }));
+      if (req.query.search) {
+        const field = req.query.searchField;
+        if (field && !['property', 'vendor'].includes(field)) return res.status(400).json({message: 'Invalid maintenance search field'});
+        const matcher = regex(req.query.search);
+        const [projects, vendors] = await Promise.all([
+          field === 'vendor' ? [] : lean(serverContext.Project.find({name: matcher}).select('_id')),
+          field === 'property' ? [] : lean(serverContext.Vendor.find({name: matcher}).select('_id'))
+        ]);
+        filter.$or = [];
+        if (!field) filter.$or.push({title: matcher}, {description: matcher});
+        if (field !== 'vendor') filter.$or.push({projectId: {$in: projects.map(project => project._id)}});
+        if (field !== 'property') {
+          filter.$or.push({assignedVendor: {$in: vendors.map(vendor => vendor._id)}});
+          filter.$or.push(field ? {assignedVendor: null, assignedTo: matcher} : {assignedTo: matcher});
+        }
+      }
       const kind = req.query.kind === 'recurring' ? 'recurring' : 'request';
       const Model = kind === 'recurring' ? serverContext.MaintenanceSchedule : serverContext.MaintenanceRequest;
       const result = await pagedQuery(Model, filter, req, {

@@ -826,8 +826,13 @@ window.syncRecurringHistorySchedule = function(updated) {
     }
     window.lastLoadedSchedules = state.maintenanceSchedules;
     invalidateCache('maintenance');
+    for (const key of Object.keys(state.portfolioPageCache || {})) {
+        if (key.startsWith('/api/portfolio/maintenance?')) delete state.portfolioPageCache[key];
+    }
     if (state.currentProperty && String(state.currentProperty._id) === String(updated.projectId?._id || updated.projectId)) refreshPropertyMaintenanceView();
-    rerenderPortfolioMaintenanceWorkspaceItem(updated._id, 'recurring');
+    if (state.portfolioWorkspaceMode === 'maintenance' && state.portfolioMaintenanceType === 'recurring'
+        && getPortfolioMaintenanceFilterState('recurring').status === 'awaiting-qc') renderUnifiedPortfolioWorkspace(false);
+    else rerenderPortfolioMaintenanceWorkspaceItem(updated._id, 'recurring');
     rerenderPortfolioMaintenanceItem(updated._id, 'recurring');
 };
 

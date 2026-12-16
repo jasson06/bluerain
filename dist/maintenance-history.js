@@ -24,13 +24,16 @@
     if (typeof value !== 'string' || !value) return '';
     try { const url = new URL(value, location.origin); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; }
   };
+  function awaitingQcCount(schedule) {
+    return (schedule?.history || []).filter(entry => entry.qcStatus === 'awaiting-qc').length;
+  }
   function summary(schedule) {
-    const pending = (schedule.history || []).filter(entry => entry.qcStatus === 'awaiting-qc').length;
+    const pending = awaitingQcCount(schedule);
     const rework = (schedule.history || []).filter(entry => entry.qcStatus === 'rework').length;
     return [pending ? `${pending} Awaiting QC` : '', rework ? `${rework} Rework Required` : ''].filter(Boolean).join(' · ');
   }
   function qcBadge(schedule) {
-    const count = (schedule?.history || []).filter(entry => entry.qcStatus === 'awaiting-qc').length;
+    const count = awaitingQcCount(schedule);
     if (!count) return '';
     const label = `${count} visit${count === 1 ? '' : 's'} awaiting QC`;
     return `<span class="rm-qc-badge" title="${escape(label)}" aria-label="${escape(label)}"><i class="fas fa-clipboard-check" aria-hidden="true"></i><span>${count}</span></span>`;
@@ -352,5 +355,7 @@
   const observer = new MutationObserver(hydrate);
   observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'hidden'] });
   window.RecurringMaintenanceHistory = { render, historyButton, summary, qcBadge };
+  window.RecurringMaintenanceHistory.matchesStatusFilter = (schedule, status) => status === 'awaiting-qc'
+    ? awaitingQcCount(schedule) > 0 : String(schedule.status || 'pending').toLowerCase() === status;
   window.RecurringMaintenanceHistory.renderInvoices = renderInvoices;
 })();

@@ -48,7 +48,7 @@ function setup(width = 390) {
             applications: [{_id: 'app-1', name: 'Alice', status: 'pending'}],
             invites: [{_id: 'invite-1', name: 'Bob', status: 'sent'}]
         },
-        debounce: callback => callback, setTimeout
+        debounce: callback => callback, setTimeout, escapeHtml: String
     });
     for (const filename of ['portfolio-search.js', 'portfolio-details.js']) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/property-management/js', filename), 'utf8'), context);
@@ -99,4 +99,17 @@ describe('Applications drawer filters with inline portfolio details already load
         context.renderFilteredPortfolioDetailsRows();
         expect(inline.rows.map(row => row.style.display)).toEqual(['none', '']);
     });
+});
+
+test('maintenance drawer combines vendor and property names and preserves them when removing a chip', () => {
+    const {context, drawer} = setup();
+    context.state.currentPortfolioDetailsType = 'maintenance';
+    Object.assign(drawer.rows[0].dataset,{propertyName:'Lake House',vendor:'Stone & Sons'});
+    Object.assign(drawer.rows[1].dataset,{propertyName:'Lake View',vendor:'Stone & Sons'});
+    context.window.__portfolioDetailsAccumulatedQuery = 'property:Lake House vendor:Stone & Sons';
+    context.renderFilteredPortfolioDetailsRows(drawer);
+    expect(drawer.rows.map(row => row.style.display)).toEqual(['', 'none']);
+    context.removePortfolioDetailsFilterToken('property:', 'lake house', drawer);
+    expect(context.window.__portfolioDetailsAccumulatedQuery).toBe('vendor:stone & sons');
+    expect(drawer.rows.map(row => row.style.display)).toEqual(['', '']);
 });

@@ -98,6 +98,8 @@ function matchTenantForQuickBooksPaymentRecord(record, tenants = [], unitById = 
   if (exact.length) return exact.length === 1 ? exact[0] : null;
   if (!customerName) return null;
   const candidates = tenants.filter(tenant => {
+    // A transfer starts a separate ledger; a matching name alone is not a customer mapping.
+    if (tenant.transferFrom) return false;
     // An explicit mapping must not be expanded by a similar display name.
     if (links(tenant).some(link => mappedQbCustomers(link).length)) return false;
     const name = (0, serverContext.normalizeQbPaymentText)(tenant.name || `${tenant.firstName || ''} ${tenant.lastName || ''}`.trim());
@@ -143,7 +145,7 @@ async function reconcileQuickBooksPaymentsForProperty(propertyId, connection = n
   const [localPayments, qbPayments, tenants] = await Promise.all([
     serverContext.Payment.find({ projectId: propertyId }).sort({ date: -1, createdAt: -1 }).lean(),
     (0, serverContext.fetchQuickBooksPaymentRecords)(liveConnection),
-    serverContext.Tenant.find({ projectId: propertyId }).populate('unitId', 'number').select('_id name firstName lastName email phone unitId quickBooks').sort({ name: 1 }).lean()
+    serverContext.Tenant.find({ projectId: propertyId }).populate('unitId', 'number').select('_id name firstName lastName email phone unitId quickBooks transferFrom.tenantId').sort({ name: 1 }).lean()
   ]);
   const unitById = new Map((tenants || []).map(tenant => {
     const unit = tenant?.unitId && typeof tenant.unitId === 'object' ? tenant.unitId : null;
@@ -397,7 +399,7 @@ async function syncPaymentToQuickBooks(paymentId) {
     const connection = await (0, serverContext.getQbConnection)(payment.projectId);
     const [records, tenants, localPayments] = await Promise.all([
       (0, serverContext.fetchQuickBooksPaymentRecords)(connection),
-      serverContext.Tenant.find({projectId: payment.projectId}).populate('unitId', 'number').select('_id name firstName lastName unitId quickBooks').lean(),
+      serverContext.Tenant.find({projectId: payment.projectId}).populate('unitId', 'number').select('_id name firstName lastName unitId quickBooks transferFrom.tenantId').lean(),
       serverContext.Payment.find({projectId: payment.projectId}).select('tenantId date amount periodMonth postingStatus quickBooks').lean()
     ]);
     const used = new Set(localPayments.filter(p => p.quickBooks?.entityId).map(p => `${p.quickBooks.entityType}:${p.quickBooks.entityId}`));
@@ -490,7 +492,7 @@ serverContext.app.get('/api/properties/:propertyId/quickbooks/payments',async(re
     const connection = await (0, serverContext.getQbConnection)(req.params.propertyId);
     const [records, tenants, linked] = await Promise.all([
       (0, serverContext.fetchQuickBooksPaymentRecords)(connection),
-      serverContext.Tenant.find({projectId:req.params.propertyId}).populate('unitId','number').select('_id name firstName lastName unitId quickBooks').lean(),
+      serverContext.Tenant.find({projectId:req.params.propertyId}).populate('unitId','number').select('_id name firstName lastName unitId quickBooks transferFrom.tenantId').lean(),
       serverContext.Payment.find({projectId:req.params.propertyId,'quickBooks.entityId':{$exists:true,$nin:['',null]}}).select('quickBooks').lean()
     ]);
     const used = new Set(linked.map(p=>`${p.quickBooks.entityType || 'Payment'}:${p.quickBooks.entityId}`));
@@ -577,7 +579,7 @@ serverContext.app.post('/api/properties/:propertyId/quickbooks/payment-workspace
       || String(snapshot.periodMonth||'')!==String(payment.periodMonth||'')
       || String(snapshot.txnDate||'')!==String(record.txnDate||'') || String(snapshot.invoicePeriod||'')!==String(record.periodMonth||''))
       return res.status(409).json({message:'Payment details changed. Close and reopen the match dialog to review them.'});
-    const tenants=await serverContext.Tenant.find({projectId:req.params.propertyId}).populate('unitId','number').select('_id name firstName lastName unitId quickBooks').lean();
+    const tenants=await serverContext.Tenant.find({projectId:req.params.propertyId}).populate('unitId','number').select('_id name firstName lastName unitId quickBooks transferFrom.tenantId').lean();
     const units=new Map(tenants.filter(t=>t.unitId?._id).map(t=>[String(t.unitId._id),t.unitId]));
     const tenant=(0, serverContext.matchTenantForQuickBooksPaymentRecord)(record,tenants,units,String(connection._id));
     if(!tenant||String(tenant._id)!==String(payment.tenantId))return res.status(409).json({message:'The QuickBooks customer no longer matches this tenant. Refresh and review the customer mapping.'});

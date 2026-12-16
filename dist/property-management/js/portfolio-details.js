@@ -934,7 +934,7 @@ function renderPortfolioDetails(type, target = {}) {
             <div id="portfolioDetailsFilterBar" style="margin-bottom:8px;border-radius:12px;padding:0;display:flex;flex-wrap:wrap;gap:0;align-items:flex-start;position:relative;">
                 <div style="position:relative;flex:1 1 100%;min-width:240px;display:flex;align-items:center;gap:6px;justify-content:flex-start;">
                     <i class="fas fa-magnifying-glass" style="color:#6b7280;margin-left:4px;"></i>
-                    <input id="portfolioDetailsSearchBar" type="text" placeholder="Search list by" title="Try: type:, property:, unit:, status:" style="flex:0 1 320px;max-width:280px;border:1px solid #e5e7eb;border-radius:10px;padding:6px 9px;background:#fff;font-size:0.9rem;" />
+                    <input id="portfolioDetailsSearchBar" type="text" placeholder="Search property, vendor or maintenance" title="Try: type:, property:, vendor:, unit:, status:" style="flex:0 1 320px;max-width:280px;border:1px solid #e5e7eb;border-radius:10px;padding:6px 9px;background:#fff;font-size:0.9rem;" />
                     <button class="btn-secondary" id="clearPortfolioDetailsFiltersBtn" title="Clear search" style="margin-right:4px;padding:6px 8px;font-size:0.7rem;">Clear</button>
                 </div>
                 <div id="portfolioDetailsActiveFilterChips" style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 8px 0 26px;flex:1 1 100%;"></div>
@@ -1021,7 +1021,8 @@ function renderPortfolioDetails(type, target = {}) {
                 tokens.typeList = currentType === selectedType ? [] : (selectedType ? [selectedType] : []);
                 const parts = [];
                 if (tokens.nameList.length) parts.push(`name:${tokens.nameList.join(',')}`);
-                if (tokens.propertyList.length) parts.push(`property:${tokens.propertyList.join(',')}`);
+                for (const property of tokens.propertyList) parts.push(`property:${property}`);
+                for (const vendor of tokens.vendorList) parts.push(`vendor:${vendor}`);
                 if (tokens.unitList.length) parts.push(`unit:${tokens.unitList.join(',')}`);
                 if (tokens.statusList.length) parts.push(`status:${tokens.statusList.join(',')}`);
                 if (tokens.typeList.length) parts.push(`type:${tokens.typeList.join(',')}`);

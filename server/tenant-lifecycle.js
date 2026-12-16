@@ -1,5 +1,15 @@
 const creditValues = require('./payment-credit-values');
 
+const formFields = ['unitId','name','phone','email','parking','accessCode','leaseHolders',
+  'emergencyContact','authorizedOccupants','pets','cars','leaseStart','leaseEnd','leaseRenewal',
+  'leaseStatus','leaseType','fmrNotes','hubContribution','tenantContribution','baseRent',
+  'deposit','waterFee','trashFee','adminFee','additionalFee'];
+
+function tenantFormSnapshot(tenant) {
+  const data = tenant.toObject ? tenant.toObject() : tenant;
+  return JSON.parse(JSON.stringify(Object.fromEntries(['projectId', ...formFields].map(key => [key, data[key]]))));
+}
+
 function leaseForMonth(tenant, dateLike) {
   if (!tenant?.leaseHistory?.length) return tenant;
   const date = new Date(dateLike);
@@ -62,11 +72,7 @@ function updatedLeaseHistory(tenant, input) {
   const snapshot = {leaseStart:start,leaseEnd:end,recordedAt:new Date(),leaseStatus:prior.leaseStatus || 'expired'};
   if (!input.priorLease) {
     // Archive only form data, never the ledger, notes, or earlier snapshots.
-    const fields = ['projectId','unitId','name','phone','email','parking','accessCode','leaseHolders',
-      'emergencyContact','authorizedOccupants','pets','cars','leaseStart','leaseEnd','leaseRenewal',
-      'leaseStatus','leaseType','fmrNotes','hubContribution','tenantContribution','baseRent',
-      'deposit','waterFee','trashFee','adminFee','additionalFee'];
-    snapshot.tenantForm = JSON.parse(JSON.stringify(Object.fromEntries(fields.map(key => [key,prior[key]]))));
+    snapshot.tenantForm = tenantFormSnapshot(prior);
   }
   for (const key of ['baseRent','waterFee','trashFee','adminFee','deposit','hubContribution','tenantContribution']) {
     const value = Number(prior[key] ?? 0);
@@ -158,4 +164,4 @@ function reviewedTermination(tenant, input, now = new Date()) {
   };
 }
 
-module.exports = {leaseForMonth, updatedLeaseHistory, requiredDeposit, leaseEndForCharges, isFormerTenant, isChargeableMonth, paymentPeriod, tenantMonthTotals, reviewedTermination};
+module.exports = {formFields, tenantFormSnapshot, leaseForMonth, updatedLeaseHistory, requiredDeposit, leaseEndForCharges, isFormerTenant, isChargeableMonth, paymentPeriod, tenantMonthTotals, reviewedTermination};

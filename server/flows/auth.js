@@ -642,6 +642,7 @@ serverContext.app.post("/api/invite/accept", async (req, res) => {
             p => p.projectId.toString() === invitation.projectId.toString()
           );
           if (!alreadyAssigned) {
+            existingManager.assignedProjects ||= [];
             existingManager.assignedProjects.push({ projectId: invitation.projectId });
           }
         }
@@ -651,7 +652,7 @@ serverContext.app.post("/api/invite/accept", async (req, res) => {
           name,
           email: userEmail,
           password: hashedPassword,
-          assignedProjects: invitation.projectId ? [{ projectId: invitation.projectId }] : []
+          assignedProjects: invitation.projectId ? [{ projectId: invitation.projectId }] : undefined
         });
         await newManager.save();
       }

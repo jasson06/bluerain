@@ -161,13 +161,16 @@ test('creating a tenant keeps lease-holder filtering and occupied-unit updates',
   let handler;
   const save = jest.fn().mockResolvedValue(undefined);
   function Tenant(data) { Object.assign(this, data, { _id: 'tenant-a', save }); }
-  const context = { app: { post(url, fn) { handler = fn; } }, Tenant, Unit: { findByIdAndUpdate: jest.fn().mockResolvedValue({}) } };
+  const session = {withTransaction:async work => work(), endSession:jest.fn()};
+  const context = { app: { post(url, fn) { handler = fn; } }, Tenant, mongoose:{startSession:async () => session},
+    Unit: { updateOne: jest.fn().mockResolvedValue({matchedCount:1}) } };
   require('../server/flows/tenants')(context).post_api_properties_propertyId_tenants();
   const res = response();
   await handler({ params: { propertyId: 'property-a' }, body: { name: 'Test', unitId: 'unit-a', leaseHolders: [null, {}, { name: 'Holder' }] } }, res);
   expect(res.code).toBe(201);
   expect(res.payload.leaseHolders).toEqual([{ name: 'Holder' }]);
-  expect(context.Unit.findByIdAndUpdate).toHaveBeenCalledWith('unit-a', { status: 'occupied', tenant: 'tenant-a' });
+  expect(context.Unit.updateOne).toHaveBeenCalledWith({_id:'unit-a',projectId:'property-a',status:'vacant',tenant:null},
+    {$set:{status:'occupied',tenant:'tenant-a'}},{session});
   expect(save).toHaveBeenCalledTimes(1);
 });
 

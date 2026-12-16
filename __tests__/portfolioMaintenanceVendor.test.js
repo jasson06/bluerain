@@ -80,6 +80,22 @@ test('opening an unassigned schedule clears the previous vendor', async () => {
     expect(textInput.dataset.selectedLabel).toBe('');
 });
 
+test.each(['requests', 'schedules'])('%s search matches multiword property and assigned vendor names', tab => {
+    const {context} = setup();
+    vm.runInContext(read('maintenance-requests.js').split('// Maintenance Request Management')[0], context);
+    vm.runInContext(read('maintenance-overview.js'), context);
+    const pump = {projectId:'p1', assignedVendor:'v1', title:'Pump service'};
+    const gate = {projectId:{_id:'p2', name:'Oak Lane'}, assignedVendor:{name:'North Park'}, title:'Gate repair'};
+    Object.assign(context.state, {properties:[{_id:'p1',name:'North Park'}], vendors:[{_id:'v1',name:'Ace Plumbing'}],
+        maintenanceSchedules:[pump,gate], maintenanceRequests:[pump,gate]});
+    const filters = context.getPropertyMaintenanceFilterState(tab);
+    for (const [query, expected] of [['NORTH PARK',[pump,gate]], ['vendor: ace plumbing',[pump]],
+        ['property: north park',[pump]], ['vendor: North Park',[gate]], ['gate repair',[gate]]]) {
+        filters.query = query;
+        expect(context.getFilteredPropertyMaintenanceItems(tab)).toEqual(expected);
+    }
+});
+
 test('a populated vendor outside the vendor search results retains its ID and name', async () => {
     const { elements, textInput, edit } = setup();
     await edit({ _id: 'vendor-b', name: 'Assigned Vendor' });

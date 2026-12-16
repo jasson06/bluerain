@@ -40,6 +40,13 @@ function parseNoteAttachments(req, res, next) {
   });
 }
 
+function invalidTenantUpdate(body, propertyId) {
+  return !body || Array.isArray(body) || typeof body !== 'object' ||
+    (body.projectId !== undefined && String(body.projectId) !== propertyId) ||
+    Object.keys(body).some(key => key.includes('.') || key.startsWith('$') ||
+      ['transferFrom','transferTo','__proto__','constructor','prototype'].includes(key));
+}
+
 function get_api_properties_propertyId_tenants() {
 // Tenant Routes
 serverContext.app.get('/api/properties/:propertyId/tenants', async (req, res) => {
@@ -56,42 +63,56 @@ serverContext.app.get('/api/properties/:propertyId/tenants', async (req, res) =>
 
 function post_api_properties_propertyId_tenants() {
 serverContext.app.post('/api/properties/:propertyId/tenants', async (req, res) => {
+  let session;
   try {
+    if (invalidTenantUpdate(req.body, req.params.propertyId)) return res.status(400).json({message:'Transfer links and property assignments cannot be set here'});
     if (req.body.leaseStatus === 'terminated') return res.status(400).json({ message: 'Create the tenant first, then use Terminate lease to review the final charge and possession' });
     // Ensure leaseHolders is always an array of objects
     const leaseHolders = Array.isArray(req.body.leaseHolders)
       ? req.body.leaseHolders.filter(h => h && h.name)
       : [];
 
-    const tenant = new serverContext.Tenant({
-      projectId: req.params.propertyId,
+    const data = {
       ...req.body,
+      projectId: req.params.propertyId,
       leaseHolders,
       leaseHistory: []
-    });
-    await tenant.save();
-    notifyManagers(serverContext, 'tenantAdded', { projectId: tenant.projectId, recordId: tenant._id, detail: tenant.name });
-
-    // Update unit's tenant reference if unitId is provided
-    if (req.body.unitId) {
-      await serverContext.Unit.findByIdAndUpdate(req.body.unitId, {
-        status: 'occupied',
-        tenant: tenant._id
+    };
+    let tenant;
+    if (data.unitId) {
+      session = await serverContext.mongoose.startSession();
+      await session.withTransaction(async () => {
+        tenant = new serverContext.Tenant(data);
+        const result = await serverContext.Unit.updateOne({_id:data.unitId,projectId:data.projectId,status:'vacant',tenant:null},
+          {$set:{status:'occupied',tenant:tenant._id}}, {session});
+        if (!result.matchedCount) throw Object.assign(new Error('Choose an available unit in this property'),{status:409});
+        await tenant.save({session});
       });
+    } else {
+      tenant = new serverContext.Tenant(data);
+      await tenant.save();
     }
-
+    notifyManagers(serverContext, 'tenantAdded', { projectId: tenant.projectId, recordId: tenant._id, detail: tenant.name });
     res.status(201).json(tenant);
   } catch (error) {
+    if (error.status) return res.status(error.status).json({message:error.message});
     console.error('Error creating tenant:', error);
     res.status(500).json({ message: 'Server error' });
+  } finally {
+    if (session) await session.endSession();
   }
 });
+}
+
+function post_api_properties_projectId_tenants_tenantId_transfer() {
+  require('../tenant-transfer')(serverContext);
 }
 
 function put_api_properties_propertyId_tenants_tenantId() {
 serverContext.app.put('/api/properties/:propertyId/tenants/:tenantId', async (req, res) => {
   let session;
   try {
+    if (invalidTenantUpdate(req.body, req.params.propertyId)) return res.status(400).json({message:'Transfer links and property assignments cannot be edited'});
     const scope = { _id: req.params.tenantId, projectId: req.params.propertyId };
     const existing = await serverContext.Tenant.findOne(scope);
     if (!existing) return res.status(404).json({ message: 'Tenant not found' });
@@ -196,13 +217,15 @@ serverContext.app.delete('/api/properties/:propertyId/tenants/:tenantId', async 
         if (!tenant) {
             return res.status(404).json({ message: 'Tenant not found' });
         }
-        if (tenantLifecycle.isFormerTenant(tenant) || await serverContext.Payment.exists({tenantId:tenant._id})) return res.status(409).json({message:'Keep tenants with former leases or payment history. Use termination instead of deleting the ledger.'});
+        if (tenant.transferFrom || tenant.transferTo || tenantLifecycle.isFormerTenant(tenant) || await serverContext.Payment.exists({tenantId:tenant._id})) return res.status(409).json({message:'Keep tenants with transfer, former lease or payment history. Use termination instead of deleting the ledger.'});
 
         // Store unitId for updating unit status
         const unitId = tenant.unitId;
 
         // Delete the tenant
-        await serverContext.Tenant.findByIdAndDelete(tenantId);
+        const removed = await serverContext.Tenant.findOneAndDelete({_id:tenantId,projectId:propertyId,transferFrom:null,transferTo:null,
+          leaseStatus:{$nin:['terminated','expired']}});
+        if (!removed) return res.status(409).json({message:'This tenancy has changed. Reload the tenant.'});
         if (tenant.notesHistory?.some(note => note.attachments?.length)) await tenantNoteFiles().deleteMany({ tenantId });
 
         // If tenant was assigned to a unit, update unit status to vacant
@@ -395,6 +418,7 @@ serverContext.app.put('/api/tenants/:id/move-in-checklist', async (req, res) => 
 return {
   get_api_properties_propertyId_tenants,
   post_api_properties_propertyId_tenants,
+  post_api_properties_projectId_tenants_tenantId_transfer,
   put_api_properties_propertyId_tenants_tenantId,
   delete_api_properties_propertyId_tenants_tenantId,
   post_api_tenants_id_notes,

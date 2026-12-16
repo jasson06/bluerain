@@ -565,6 +565,7 @@ test.each(['card', 'list'])('deleting a request fills its %s page without replac
         renderPortfolioMaintenanceRequestRow: item => item._id,
         scheduleMaintenancePhotoHydration: jest.fn()
     });
+    vm.runInContext(read('property-management/js/maintenance-requests.js').split('// Maintenance Request Management')[0], context);
     vm.runInContext(functions, context);
     context.refreshPortfolioMaintenanceWorkspaceAfterRemoval();
     expect(container.children.map(item => item.dataset.maintId)).toEqual(['b', 'c']);

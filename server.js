@@ -1104,6 +1104,8 @@ const managerSchema = new mongoose.Schema({
   name: { type: String, required: true },
   email: { type: String, required: true, unique: true },
   password: { type: String, required: true },
+  // Absent for portfolio-wide managers; project invitations persist an explicit scope.
+  assignedProjects: {type:[{projectId:{type:mongoose.Schema.Types.ObjectId,ref:'Project',required:true}}], default:undefined},
   notificationSettings: {
     taskAdded: { type: Boolean, default: false },
     maintenanceRequest: { type: Boolean, default: false },
@@ -1695,6 +1697,18 @@ monthlyOverrides: {
 
 }, { timestamps: true });
 
+const transferLinkFields = {
+  propertyId: {type: mongoose.Schema.Types.ObjectId, ref:'Project', required:true},
+  propertyName: String,
+  unitId: {type: mongoose.Schema.Types.ObjectId, ref:'Unit', required:true},
+  unitName: String,
+  tenantId: {type: mongoose.Schema.Types.ObjectId, ref:'Tenant', required:true}
+};
+tenantSchema.add({
+  transferFrom: new mongoose.Schema(transferLinkFields, {_id:false}),
+  transferTo: new mongoose.Schema({...transferLinkFields, tenantForm: mongoose.Schema.Types.Mixed}, {_id:false})
+});
+
 const MAINTENANCE_WORKFLOW_STAGES = [
   'new',
   'scheduled',
@@ -1705,6 +1719,7 @@ const MAINTENANCE_WORKFLOW_STAGES = [
 ];
 
 const maintenanceRequestSchema = new mongoose.Schema({
+  tenantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant' },
   projectId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Project',
@@ -2525,6 +2540,8 @@ serverFlows["units"].get_api_public_availability();
 serverFlows["tenants"].get_api_properties_propertyId_tenants();
 
 serverFlows["tenants"].post_api_properties_propertyId_tenants();
+
+serverFlows["tenants"].post_api_properties_projectId_tenants_tenantId_transfer();
 
 serverFlows["tenants"].put_api_properties_propertyId_tenants_tenantId();
 

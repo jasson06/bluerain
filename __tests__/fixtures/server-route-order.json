@@ -820,6 +820,11 @@
     "handlers": 1
   },
   {
+    "method": "post",
+    "url": "/api/properties/:projectId/tenants/:tenantId/transfer",
+    "handlers": 2
+  },
+  {
     "method": "put",
     "url": "/api/properties/:propertyId/tenants/:tenantId",
     "handlers": 1

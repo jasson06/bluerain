@@ -25,6 +25,21 @@ To edit a flow, change its module. To add an endpoint, export its registration f
 
 No endpoint was removed or renamed. Existing `maintenance-qc.js` and `eviction-cases.js` integrations retain their registration and setup locations.
 
+## Tenant transfers
+
+For a completed move between properties, choose **Transfer tenant** on the active
+tenant card. Review the old tenancy's last day, final rent and fees, and possession
+return. Select a vacant unit at the destination and enter the new lease terms,
+including the first month's charge. Enter zero explicitly if no charge or deposit
+is due. A transfer does not move payments, refund a deposit, or settle old debt.
+
+The former and new cards link to each other. On the former card, **View form
+before transfer** opens a read-only copy of the lease form, including the original
+contract end date. Earlier leases remain in that property's lease history.
+The tenant signs in again for the destination tenancy; the old portal session
+does not carry over. Transfers use a MongoDB transaction, so the deployment
+must support transactions (a replica set or sharded cluster).
+
 ## Manager email notifications
 
 Managers can opt in to individual immediate emails under **My profile > Email notifications**.

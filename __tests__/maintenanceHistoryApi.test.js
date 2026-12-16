@@ -44,6 +44,39 @@ function setup() {
     return { app, schedule, original, context, endpoint, payload };
 }
 
+test('portfolio Awaiting QC filters both the page and its total by visit history', async () => {
+    const app = express();
+    const query = {sort: jest.fn().mockReturnThis(), skip: jest.fn().mockReturnThis(), limit: jest.fn().mockReturnThis(),
+        populate: jest.fn().mockReturnThis(), lean: async () => []};
+    const MaintenanceSchedule = { find: jest.fn(() => query), countDocuments: jest.fn(async () => 0) };
+    require('../server/flows/portfolio')({app, MaintenanceSchedule, mongoose}).register_portfolio_routes();
+    const propertyId = String(new mongoose.Types.ObjectId());
+    await request(app).get('/api/portfolio/maintenance').query({kind:'recurring', status:'awaiting-qc', propertyId}).expect(200);
+    const filter = {projectId:propertyId, 'history.qcStatus':'awaiting-qc'};
+    expect(MaintenanceSchedule.find).toHaveBeenCalledWith(filter);
+    expect(MaintenanceSchedule.countDocuments).toHaveBeenCalledWith(filter);
+});
+
+test.each(['request','recurring'])('portfolio %s search resolves names before counting and paging', async kind => {
+    const app = express();
+    const query = {sort: jest.fn().mockReturnThis(), skip: jest.fn().mockReturnThis(), limit: jest.fn().mockReturnThis(),
+        populate: jest.fn().mockReturnThis(), lean: async () => []};
+    const model = {find: jest.fn(() => query), countDocuments: jest.fn(async () => 0)};
+    const byName = id => ({find: jest.fn(() => ({select: () => [{_id:id}]}))});
+    const Project = byName('property-a'), Vendor = byName('vendor-a');
+    require('../server/flows/portfolio')({app, MaintenanceRequest:model, MaintenanceSchedule:model, Project, Vendor}).register_portfolio_routes();
+    const endpoint = '/api/portfolio/maintenance';
+    await request(app).get(endpoint).query({kind, search:'Oak (East)'}).expect(200);
+    const matcher = /Oak \(East\)/i;
+    expect(Project.find).toHaveBeenCalledWith({name: matcher});
+    const filter = model.find.mock.calls[0][0];
+    expect(filter.$or).toEqual(expect.arrayContaining([{projectId:{$in:['property-a']}},{assignedVendor:{$in:['vendor-a']}}]));
+    expect(model.countDocuments).toHaveBeenCalledWith(filter);
+    await request(app).get(endpoint).query({kind, searchField:'vendor', search:'Oak (East)'}).expect(200);
+    expect(Project.find).toHaveBeenCalledTimes(1);
+    expect(model.find.mock.calls[1][0].$or).toEqual([{assignedVendor:{$in:['vendor-a']}},{assignedVendor:null, assignedTo:matcher}]);
+});
+
 test('editing history persists only the four editable fields and preserves QC, photos, and recurrence', async () => {
     const { app, schedule, original, context, endpoint, payload } = setup();
     const result = await request(app).patch(endpoint).send({

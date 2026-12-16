@@ -39,7 +39,8 @@
             sort.value = params.get('sort');
         }
         if (state.portfolioWorkspaceMode === 'maintenance') {
-            presetPortfolioMaintenanceStatusFilters(params.get('filter') || 'in-progress', params.get('filter') || 'pending');
+            const status = params.get('filter');
+            presetPortfolioMaintenanceStatusFilters(status && status !== 'awaiting-qc' ? status : 'in-progress', status || 'pending');
         }
     };
 
@@ -189,6 +190,9 @@
         if (mode === 'vacant') query.filter = (state.portfolioUnitType || 'all') === 'vacant' ? 'vacant' : filter;
         if (mode === 'maintenance') {
             query.kind = state.portfolioMaintenanceType || 'request';
+            const { field, term } = parseMaintenanceSearch(search);
+            query.search = term;
+            if (field) query.searchField = field;
             const selectedStatus = filter === 'all'
                 ? ''
                 : filter || state.portfolioMaintenanceFilters?.[query.kind]?.status;
@@ -493,6 +497,11 @@
     }
 
     function configureWorkspace(mode, resetFilter) {
+        const search = document.getElementById('portfolioComparisonSearch');
+        if (search) {
+            search.placeholder = mode === 'maintenance' ? 'Search title, property or vendor' : 'Search portfolio…';
+            search.title = mode === 'maintenance' ? 'Type a name, or narrow your search with property: or vendor:' : '';
+        }
         const title = document.getElementById('portfolioWorkspaceTitle');
         const summary = document.getElementById('portfolioWorkspaceSummary');
         const filter = document.getElementById('portfolioWorkspaceFilter');
@@ -507,15 +516,14 @@
         };
         const definition = definitions[mode];
         if (definition) {
+            const recurring = mode === 'maintenance' && state.portfolioMaintenanceType === 'recurring';
+            if (recurring) definition[2].push(['awaiting-qc', 'Awaiting QC']);
             if (title) title.textContent = definition[0];
             if (summary) summary.textContent = definition[1];
-            if (filter && resetFilter) {
+            if (filter && (resetFilter || (mode === 'maintenance' && state.portfolioMaintenanceRenderedFilterType !== (state.portfolioMaintenanceType || 'request')))) {
                 filter.innerHTML = definition[2].map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
-                if (mode === 'maintenance') filter.value = state.portfolioMaintenanceFilters?.[state.portfolioMaintenanceType || 'request']?.status || 'all';
-            }
-            if (mode === 'maintenance' && filter) {
-                const kind = state.portfolioMaintenanceType || 'request';
-                if (state.portfolioMaintenanceRenderedFilterType !== kind) {
+                if (mode === 'maintenance') {
+                    const kind = state.portfolioMaintenanceType || 'request';
                     filter.value = state.portfolioMaintenanceFilters?.[kind]?.status || 'all';
                     state.portfolioMaintenanceRenderedFilterType = kind;
                 }

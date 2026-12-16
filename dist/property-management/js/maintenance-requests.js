@@ -82,12 +82,24 @@ function getPropertyMaintenanceStatusLabel(status, tabName = currentMaintenanceT
     return String(status || 'pending').charAt(0).toUpperCase() + String(status || 'pending').slice(1);
 }
 
-function getPropertyMaintenanceSearchText(item, tabName = currentMaintenanceTab) {
+function parseMaintenanceSearch(value) {
+    const text = String(value || '').trim();
+    const prefix = /^(property|vendor):\s*/i.exec(text);
+    return { field: prefix ? prefix[1].toLowerCase() : '', term: text.slice(prefix?.[0].length || 0).trim() };
+}
+
+function maintenanceSearchNames(item, propertyFallback) {
+    const propertyId = item.projectId?._id || item.projectId;
+    const property = item.projectId?.name || (state.properties || []).find(p => String(p._id) === String(propertyId))?.name || propertyFallback || '';
+    const vendor = item.assignedVendor?.name || getMaintenanceVendorDisplayName(getMaintenanceVendorId(item)) || item.assignedTo || '';
+    return { property, vendor };
+}
+
+function getPropertyMaintenanceSearchText(item, tabName = currentMaintenanceTab, field = '') {
+    const names = maintenanceSearchNames(item, state.currentProperty?.name);
+    if (field) return names[field].toLowerCase();
     const [unitKey, unitLabel] = getPropertyMaintenanceUnitOption(item, tabName);
     const statusLabel = getPropertyMaintenanceStatusLabel(getPropertyMaintenanceStatusValue(item, tabName), tabName);
-    const vendorLabel = tabName === 'schedules'
-        ? (item?.assignedVendor?.name || '')
-        : getMaintenanceVendorLabel(item);
     return [
         item?.title || item?.issue || '',
         item?.description || '',
@@ -96,7 +108,10 @@ function getPropertyMaintenanceSearchText(item, tabName = currentMaintenanceTab)
         statusLabel,
         item?.status || '',
         item?.priority || '',
-        vendorLabel
+        names.property,
+        names.vendor,
+        item.assignedTo || '',
+        tabName === 'requests' ? getMaintenanceVendorLabel(item) : ''
     ].join(' ').toLowerCase();
 }
 
@@ -104,17 +119,19 @@ function getFilteredPropertyMaintenanceItems(tabName = currentMaintenanceTab) {
     const key = getPropertyMaintenanceFilterTab(tabName);
     const filters = getPropertyMaintenanceFilterState(key);
     const items = key === 'schedules' ? (state.maintenanceSchedules || []) : (state.maintenanceRequests || []);
-    const query = String(filters.query || '').trim().toLowerCase();
+    const { field, term } = parseMaintenanceSearch(filters.query);
+    const query = term.toLowerCase();
     return items.filter(item => {
         if (filters.status) {
-            const statusValue = getPropertyMaintenanceStatusValue(item, key);
-            if (statusValue !== filters.status) return false;
+            const matches = key === 'schedules' ? window.RecurringMaintenanceHistory.matchesStatusFilter(item, filters.status)
+                : getPropertyMaintenanceStatusValue(item, key) === filters.status;
+            if (!matches) return false;
         }
         if (filters.unit) {
             const [unitKey] = getPropertyMaintenanceUnitOption(item, key);
             if (String(unitKey || '') !== String(filters.unit)) return false;
         }
-        if (query && !getPropertyMaintenanceSearchText(item, key).includes(query)) return false;
+        if (query && !getPropertyMaintenanceSearchText(item, key, field).includes(query)) return false;
         return true;
     });
 }
@@ -167,7 +184,7 @@ function renderPortfolioMaintenanceWorkspaceFilter(filterElement, items, type = 
     state.portfolioMaintenanceUseDefaultStatus = false;
     const statuses = Array.from(new Set((items || []).map(item => getPortfolioMaintenanceStatusValue(item, type)).filter(Boolean)));
     const preferredStatuses = type === 'recurring'
-        ? ['in-progress', 'pending', 'completed']
+        ? ['in-progress', 'pending', 'completed', 'awaiting-qc']
         : ['in-progress', 'completed', 'closed'];
     const orderedStatuses = [
         ...preferredStatuses,
@@ -194,10 +211,10 @@ function renderPropertyMaintenanceFilterBar() {
         ? ['in-progress', 'pending', 'completed']
         : ['in-progress', 'completed', 'closed'];
     const orderedStatuses = [...preferredStatuses.filter(value => statuses.includes(value)), ...statuses.filter(value => !preferredStatuses.includes(value)).sort()];
+    if (tabName === 'schedules') orderedStatuses.push('awaiting-qc');
     const unitOptions = Array.from(new Map(items.map(item => getPropertyMaintenanceUnitOption(item, tabName)).filter(([key]) => key)).entries()).map(([key, label]) => [key, label]).sort((a, b) => String(a[1]).localeCompare(String(b[1])));
-    searchInput.placeholder = tabName === 'schedules'
-        ? 'Search recurring maintenance by title, unit, status, vendor...'
-        : 'Search maintenance by title, unit, status, vendor...';
+    searchInput.placeholder = 'Search title, property, vendor, unit or status';
+    searchInput.title = 'Type a name, or narrow your search with property: or vendor:';
     searchInput.value = filters.query || '';
     statusSelect.innerHTML = `<option value="">All statuses</option>${orderedStatuses.map(status => `<option value="${status}" ${filters.status === status ? 'selected' : ''}>${getPropertyMaintenanceStatusLabel(status, tabName)}</option>`).join('')}`;
     unitSelect.innerHTML = `<option value="">All units</option>${unitOptions.map(([key, label]) => `<option value="${key}" ${filters.unit === key ? 'selected' : ''}>${label}</option>`).join('')}`;

@@ -6,7 +6,7 @@ const creditValues = require('../payment-credit-values');
 
 // ===================== TENANT PORTAL API =====================
 
-function authTenantPortal(req, res, next) {
+async function authTenantPortal(req, res, next) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Bearer ')) {
     return res.status(401).json({ message: 'Not authenticated' });
@@ -14,7 +14,9 @@ function authTenantPortal(req, res, next) {
 
   try {
     const decoded = serverContext.jwt.verify(header.split(' ')[1], serverContext.JWT_SECRET);
-    if (!decoded.tenantPortalTenantId) {
+    if (!decoded.tenantPortalTenantId || !decoded.projectId || !await serverContext.Tenant.exists({
+      _id:decoded.tenantPortalTenantId, projectId:decoded.projectId, transferTo:null
+    })) {
       return res.status(401).json({ message: 'Invalid token' });
     }
     req.tenantPortalTenantId = decoded.tenantPortalTenantId;
@@ -27,6 +29,15 @@ function authTenantPortal(req, res, next) {
 
 function normalizePhoneDigits(value) {
   return String(value || '').replace(/\D/g, '');
+}
+
+function portalMaintenanceScope(tenant) {
+  const unitId = tenant.unitId?._id || tenant.unitId;
+  const scope = { projectId:tenant.projectId, tenantId:tenant._id };
+  if (!unitId || (tenant.transferFrom && !tenant.createdAt)) return scope;
+  // Untagged orders are unit-wide. A transferred-in resident sees new work, not the prior occupant's history.
+  const unitOrders = tenant.transferFrom ? {tenantId:null,createdAt:{$gte:tenant.createdAt}} : {tenantId:null};
+  return {projectId:tenant.projectId, unitId, $or:[{tenantId:tenant._id},unitOrders]};
 }
 
 function normalizeAddressForTenantPortal(project) {
@@ -108,16 +119,13 @@ function buildTenantPortalPaymentLedger(payments = [], tenant = null) {
 
 async function buildTenantPortalPayload(tenantId) {
   const tenant = await serverContext.Tenant.findById(tenantId).populate('unitId').lean();
-  if (!tenant) return null;
+  if (!tenant || tenant.transferTo) return null;
   const today = (0, serverContext.getStartOfToday)();
 
   const [project, localPayments, maintenance, documents, announcementRecords, quickBooksConnection] = await Promise.all([
     serverContext.Project.findById(tenant.projectId).lean().catch(() => null),
     serverContext.Payment.find({ tenantId: tenant._id }).sort({ date: -1, createdAt: -1 }).lean(),
-    serverContext.MaintenanceRequest.find({
-      projectId: tenant.projectId,
-      ...(tenant.unitId?._id ? { unitId: tenant.unitId._id } : {})
-    }).sort({ createdAt: -1 }).lean(),
+    serverContext.MaintenanceRequest.find(portalMaintenanceScope(tenant)).sort({ createdAt: -1 }).lean(),
     serverContext.Document.find({
       projectId: tenant.projectId,
       $or: [
@@ -127,12 +135,11 @@ async function buildTenantPortalPayload(tenantId) {
     }).sort({ createdAt: -1 }).lean(),
     serverContext.Announcement.find({
       projectId: tenant.projectId,
-      $or: [
+      $and: [{$or: [
         { targetTenantIds: { $exists: false } },
         { targetTenantIds: { $size: 0 } },
         { targetTenantIds: tenant._id }
-      ],
-      $or: [{ expiresAt: null }, { expiresAt: { $gte: today } }]
+      ]}, {$or: [{ expiresAt: null }, { expiresAt: { $gte: today } }]}]
     }).sort({ pinned: -1, startsAt: 1, createdAt: -1 }).limit(10).lean(),
     serverContext.QuickBooksConnection.findOne({ projectId: tenant.projectId }).select('status').lean().catch(() => null)
   ]);
@@ -289,11 +296,12 @@ serverContext.app.post('/api/tenant-portal/login', async (req, res) => {
       return res.status(400).json({ message: 'Email and phone last four are required' });
     }
 
-    const tenants = await serverContext.Tenant.find({ email: new RegExp(`^${email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') })
+    const tenants = await serverContext.Tenant.find({ transferTo:null, email: new RegExp(`^${email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') })
       .sort({ leaseStatus: 1, updatedAt: -1 })
       .lean();
 
-    const tenant = tenants.find(t => (0, serverContext.normalizePhoneDigits)(t.phone).slice(-4) === phoneLast4);
+    const matching = tenants.filter(t => (0, serverContext.normalizePhoneDigits)(t.phone).slice(-4) === phoneLast4);
+    const tenant = matching.length === 1 ? matching[0] : null;
     if (!tenant) {
       return res.status(401).json({ message: 'We could not match that tenant record' });
     }
@@ -372,6 +380,7 @@ serverContext.app.post('/api/tenant-portal/maintenance', serverContext.authTenan
     ].filter(Boolean).join('\n\n');
 
     const request = await serverContext.MaintenanceRequest.create({
+      tenantId: tenant._id,
       projectId: tenant.projectId,
       unitId: tenant.unitId || null,
       title,
@@ -410,8 +419,7 @@ serverContext.app.post('/api/tenant-portal/maintenance/:requestId/messages', ser
 
     const request = await serverContext.MaintenanceRequest.findOne({
       _id: req.params.requestId,
-      projectId: tenant.projectId,
-      ...(tenant.unitId ? { unitId: tenant.unitId } : {})
+      ...portalMaintenanceScope(tenant)
     });
 
     if (!request) return res.status(404).json({ message: 'Maintenance request not found' });
