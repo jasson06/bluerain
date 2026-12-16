@@ -261,7 +261,7 @@ function setupWorkspaceMatching({records, paymentOverrides = {}, additionalPayme
   context.matchQuickBooksRecordForLocalPayment = flow.matchQuickBooksRecordForLocalPayment;
   context.inferApplyToFromQuickBooksPaymentRecord = flow.inferApplyToFromQuickBooksPaymentRecord;
   context.inferPeriodMonthFromQuickBooksPaymentRecord = flow.inferPeriodMonthFromQuickBooksPaymentRecord;
-  return {context, flow};
+  return {context, flow, tenant: payment.tenantId};
 }
 
 test.each([
@@ -294,4 +294,31 @@ test('workspace refresh links an unambiguous payment within the date window', as
   );
   expect(context.Payment.create).not.toHaveBeenCalled();
   expect(result.qbPayments[0].localPaymentId).toBe('payment-1');
+});
+
+test('workspace matches unit-prefixed customer names to the posted amounts despite an omitted middle name', async () => {
+  const amounts = [1000, 185, 50, 240];
+  const records = amounts.map(amount => record(`qb-${amount}`, {sourceType: 'Payment', totalAmt: amount,
+    txnDate: '2026-12-14', customerName: 'UNIT 103_Jane Doe', invoiceId: 'inv-1', periodMonth: '2026-12'}));
+  const posted = amounts.map(amount => ({_id: `local-${amount}`, amount,
+    date: '2026-12-04', periodMonth: '2026-12', postingStatus: 'posted'}));
+  const {context, flow, tenant} = setupWorkspaceMatching({records, paymentOverrides: posted[0],
+    additionalPayments: posted.slice(1).map(p => ({...p, tenantId: 'tenant-1'}))});
+  Object.assign(tenant, {name: 'Jane Marie Doe', unitId: {_id: 'unit-1', number: '103'}, quickBooks: {}});
+  const result = await flow.autoResolveQuickBooksPaymentsForProperty('property-1', {_id: 'connection-1', realmId: 'realm-1'});
+  expect(result.qbPayments.map(p => p.localPaymentId)).toEqual(posted.map(p => p._id));
+  expect(context.Payment.create).not.toHaveBeenCalled();
+});
+
+test('unit-prefixed names require a unique tenant, exact unit, and compatible customer mapping', () => {
+  const {flow} = setup();
+  const tenant = {_id: 'one', name: 'Jane Marie Doe', unitId: 'unit'};
+  const units = new Map([['unit', {number: '103'}]]);
+  const match = (name, tenants, options = {matchPostedPayment: true}) =>
+    flow.matchTenantForQuickBooksPaymentRecord(record('qb', {customerName: name}), tenants, units, 'connection-1', options);
+  expect(match('UNIT 103_Jane Doe', [tenant], {})).toBeNull(); // Not enough to import a new payment.
+  expect(match('UNIT 103B_Jane Doe', [tenant])).toBeNull();
+  expect(match('UNIT 103_Jane Smith', [tenant])).toBeNull();
+  expect(match('UNIT 103_Jane Doe', [tenant, {...tenant, _id: 'two', name: 'Jane Ann Doe'}])).toBeNull();
+  expect(match('UNIT 103_Jane Doe', [{...tenant, quickBooks: {'connection-1': {customerId: 'different'}}}])).toBeNull();
 });

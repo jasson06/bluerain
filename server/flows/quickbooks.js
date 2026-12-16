@@ -90,13 +90,14 @@ function mappedQbCustomers(link = {}) {
   return [...new Map(all.filter(c => c?.customerId).map(c => [String(c.customerId), {...c, customerId: String(c.customerId)}])).values()];
 }
 
-function matchTenantForQuickBooksPaymentRecord(record, tenants = [], unitById = new Map(), connectionId = '') {
+function matchTenantForQuickBooksPaymentRecord(record, tenants = [], unitById = new Map(), connectionId = '', {matchPostedPayment = false} = {}) {
   const customerId = String(record?.customerId || '');
   const customerName = (0, serverContext.normalizeQbPaymentText)(record?.customerName);
   const links = tenant => connectionId ? [tenant.quickBooks?.[String(connectionId)] || {}] : Object.values(tenant.quickBooks || {});
   const exact = tenants.filter(tenant => customerId && links(tenant).some(link => mappedQbCustomers(link).some(c => c.customerId === customerId)));
   if (exact.length) return exact.length === 1 ? exact[0] : null;
   if (!customerName) return null;
+  const unitAlias = matchPostedPayment && /^unit\s+([^_]+?)\s*_\s*(.+)$/.exec(customerName);
   const candidates = tenants.filter(tenant => {
     // A transfer starts a separate ledger; a matching name alone is not a customer mapping.
     if (tenant.transferFrom) return false;
@@ -105,6 +106,11 @@ function matchTenantForQuickBooksPaymentRecord(record, tenants = [], unitById = 
     const name = (0, serverContext.normalizeQbPaymentText)(tenant.name || `${tenant.firstName || ''} ${tenant.lastName || ''}`.trim());
     if (!name) return false;
     const unit = unitById.get(String(tenant.unitId?._id || tenant.unitId || ''));
+    if (unitAlias) {
+      if (serverContext.normalizeQbPaymentText(String(unit?.number ?? '')) !== unitAlias[1]) return false;
+      const parts = name.split(/\s+/);
+      return unitAlias[2] === name || (parts.length > 2 && unitAlias[2] === `${parts[0]} ${parts[parts.length - 1]}`);
+    }
     const display = (0, serverContext.normalizeQbPaymentText)(`${name} - ${unit?.number != null ? `Unit ${unit.number}` : 'Tenant'}`);
     return customerName === name || customerName === display || customerName.startsWith(`${name} -`);
   });
@@ -119,7 +125,7 @@ function paymentMatchesQuickBooksRecord(payment, record, tenants, unitById, conn
   if (!recordDate || !paymentDate || Math.abs(Date.parse(recordDate) - Date.parse(paymentDate)) > 20 * 24 * 60 * 60 * 1000) return false;
   if ((0, serverContext.normalizeQbPaymentAmount)(record.totalAmt) !== (0, serverContext.normalizeQbPaymentAmount)(payment.amount)) return false;
   if (record.invoiceId && payment.periodMonth && record.periodMonth !== payment.periodMonth) return false;
-  const tenant = (0, serverContext.matchTenantForQuickBooksPaymentRecord)(record, tenants, unitById, connectionId);
+  const tenant = (0, serverContext.matchTenantForQuickBooksPaymentRecord)(record, tenants, unitById, connectionId, {matchPostedPayment: true});
   return !!tenant && String(tenant._id) === String(payment.tenantId?._id || payment.tenantId);
 }
 
@@ -207,7 +213,6 @@ async function reconcileQuickBooksPaymentsForProperty(propertyId, connection = n
     record.localPaymentId = '';
     const sibling = record.parentPaymentId && localPayments.find(p=>p.quickBooks?.entityType==='Payment' && (String(p.quickBooks?.entityId)===record.parentPaymentId || p.quickBooks?.parentPaymentId===record.parentPaymentId));
     const tenant = (sibling && tenants.find(t=>String(t._id)===String(sibling.tenantId))) || (0, serverContext.matchTenantForQuickBooksPaymentRecord)(record, tenants, unitById, key);
-    if (!tenant) continue;
 
     const applyTo = (0, serverContext.inferApplyToFromQuickBooksPaymentRecord)(record);
     const periodMonth = (0, serverContext.inferPeriodMonthFromQuickBooksPaymentRecord)(record);
@@ -219,6 +224,7 @@ async function reconcileQuickBooksPaymentsForProperty(propertyId, connection = n
       && paymentMatchesQuickBooksRecord(payment, record, tenants, unitById, key));
     if (candidates.length > 1) continue;
     const candidateLocalPayment = candidates[0];
+    if (!candidateLocalPayment && !tenant) continue;
     if (candidateLocalPayment && records.filter(other =>
       !matchedIds.has(`${other.sourceType}:${other.id}`)
       && paymentMatchesQuickBooksRecord(candidateLocalPayment, other, tenants, unitById, key)
@@ -504,7 +510,7 @@ serverContext.app.get('/api/properties/:propertyId/quickbooks/payments',async(re
     const candidates = records.filter(record => {
       if (!record.id || record.periodError || used.has(`${record.sourceType}:${record.id}`)) return false;
       if ((0, serverContext.normalizeQbPaymentAmount)(record.totalAmt) !== (0, serverContext.normalizeQbPaymentAmount)(payment.amount)) return false;
-      const tenant = (0, serverContext.matchTenantForQuickBooksPaymentRecord)(record,tenants,units,String(connection._id));
+      const tenant = (0, serverContext.matchTenantForQuickBooksPaymentRecord)(record,tenants,units,String(connection._id),{matchPostedPayment:true});
       return tenant && String(tenant._id) === String(payment.tenantId?._id || payment.tenantId);
     }).map(record => ({
       sourceType:record.sourceType,id:record.id,customerName:record.customerName,
@@ -584,7 +590,7 @@ serverContext.app.post('/api/properties/:propertyId/quickbooks/payment-workspace
       return res.status(409).json({message:'Payment details changed. Close and reopen the match dialog to review them.'});
     const tenants=await serverContext.Tenant.find({projectId:req.params.propertyId}).populate('unitId','number').select('_id name firstName lastName unitId quickBooks transferFrom.tenantId').lean();
     const units=new Map(tenants.filter(t=>t.unitId?._id).map(t=>[String(t.unitId._id),t.unitId]));
-    const tenant=(0, serverContext.matchTenantForQuickBooksPaymentRecord)(record,tenants,units,String(connection._id));
+    const tenant=(0, serverContext.matchTenantForQuickBooksPaymentRecord)(record,tenants,units,String(connection._id),{matchPostedPayment:true});
     if(!tenant||String(tenant._id)!==String(payment.tenantId))return res.status(409).json({message:'The QuickBooks customer no longer matches this tenant. Refresh and review the customer mapping.'});
   }
   const fields={...(record.invoiceId?{periodMonth:record.periodMonth}:{}),...Object.fromEntries(Object.entries(invoicePeriods.metadata(record)).map(([key,value])=>[`quickBooks.${key}`,value])),'quickBooks.connectionId':connection._id,'quickBooks.realmId':connection.realmId,'quickBooks.entityType':sourceType,'quickBooks.entityId':entityId,'quickBooks.docNumber':record.docNumber||'','quickBooks.customerId':record.customerId||'','quickBooks.syncStatus':'synced','quickBooks.syncedAt':new Date(),'quickBooks.matchMethod':'manual-payments-workspace','quickBooks.lastError':''};
