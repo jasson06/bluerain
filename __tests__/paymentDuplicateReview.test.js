@@ -56,9 +56,9 @@ test('flags the $675 postings eleven days apart when the synced receipt has loca
 
 test('confirmation retains both allocation rows, counts the deposit once and is safe to repeat',async()=>{
   const {submit,local,root,rows,tenant,session,context}=setup();
-  expect((await submit('duplicate')).json).toHaveBeenCalledWith({success:true});
+  expect((await submit('duplicate',{reason:undefined})).json).toHaveBeenCalledWith({success:true});
   expect(local).toMatchObject({postingStatus:'voided',voidReason:expect.stringContaining(root._id),
-    duplicateReviews:[expect.objectContaining({reviewer:managerId,at:expect.any(Date),importId:root._id,reason:'Checked deposit receipt'})]});
+    duplicateReviews:[expect.objectContaining({reviewer:managerId,at:expect.any(Date),importId:root._id,reason:''})]});
   expect(root.duplicateLocalId).toBe(local._id);
   expect(local.duplicateReviews[0].evidence.imported.map(p=>p.amount)).toEqual([600,400]);
   expect(rows.filter(p=>p.postingStatus!=='voided').map(p=>p.amount)).toEqual([600,400]);
@@ -74,6 +74,7 @@ test('confirmation retains both allocation rows, counts the deposit once and is 
 
 test('keeping separate suppresses only unchanged evidence and does not touch balances',async()=>{
   const {submit,local,child,rows,tenant}=setup();
+  expect((await submit('separate',{reason:undefined})).status).toHaveBeenCalledWith(400);
   expect((await submit('separate')).json).toHaveBeenCalledWith({success:true});
   expect(local.postingStatus).not.toBe('voided');
   expect(tenant.save).not.toHaveBeenCalled();
@@ -97,7 +98,7 @@ test('review screen shows both allocations and sends a decision only after expli
   const {pair}=setup();
   const data={possibleDuplicates:[pair],customers:[{tenantId,tenantName:'Test Tenant'}]};
   const ctx=require('vm').createContext({state:{currentProperty:{_id:propertyId},paymentWorkspace:data},API_URL:'/api',
-    escapeHtml:String,formatDateDisplay:String,window:{prompt:jest.fn().mockReturnValueOnce(null).mockReturnValue('Receipt checked')},
+    escapeHtml:String,formatDateDisplay:String,window:{confirm:jest.fn().mockReturnValueOnce(false).mockReturnValue(true)},
     localStorage:{getItem:()=> 'manager-token'},fetch:jest.fn(async()=>({ok:true,json:async()=>({success:true})})),
     loadPayments:jest.fn(),showNotification:jest.fn()});
   require('vm').runInContext(require('fs').readFileSync(require.resolve('../dist/property-management/js/notes.js'),'utf8'),ctx);
@@ -114,7 +115,7 @@ test('review screen shows both allocations and sends a decision only after expli
   const [url,opts]=ctx.fetch.mock.calls[0];
   expect(url).toBe(`/api/properties/${propertyId}/quickbooks/payment-workspace/duplicate-review`);
   expect(opts.headers.Authorization).toBe('Bearer manager-token');
-  expect(JSON.parse(opts.body)).toEqual({localId:pair.localId,importId:pair.importId,fingerprint:pair.fingerprint,decision:'duplicate',reason:'Receipt checked'});
+  expect(JSON.parse(opts.body)).toEqual({localId:pair.localId,importId:pair.importId,fingerprint:pair.fingerprint,decision:'duplicate'});
 });
 
 test.each(['duplicate','separate'])('floating review submits %s for the selected suggestion without leaving the payment list',async decision=>{
@@ -124,28 +125,38 @@ test.each(['duplicate','separate'])('floating review submits %s for the selected
   const state={currentProperty:{_id:propertyId},paymentPage:2,paymentWorkspaceTab:'transactions',
     paymentWorkspace:{possibleDuplicates:[unrelated,pair,second]}};
   const button={dataset:{pair:'1'},value:decision},alert={},close={};
-  const form={elements:{reason:{value:'Compared receipts'}},querySelectorAll:()=>[close,button]};
+  const form={querySelectorAll:()=>[close,button]};
   const dialog={querySelector:s=>s==='form'?form:s==='[data-close]'?close:alert,
-    setAttribute:jest.fn(),addEventListener:jest.fn(),showModal:jest.fn(),close:jest.fn()};
-  const pane={scrollTop:480,scrollLeft:20},row={focus:jest.fn()};
+    style:{},offsetWidth:450,offsetHeight:236,scrollHeight:234,
+    setAttribute:jest.fn(),addEventListener:jest.fn(),showPopover:jest.fn(),hidePopover:jest.fn()};
+  const rowTop=decision==='duplicate'?90:665;
+  const pane={scrollTop:480,scrollLeft:20},row={focus:jest.fn(),closest:()=>null,isConnected:true,
+    getBoundingClientRect:()=>({top:rowTop,bottom:rowTop+40,right:720})};
   const ctx=require('vm').createContext({state,API_URL:'/api',escapeHtml:String,formatDateDisplay:String,
+    window:{innerHeight:750,innerWidth:1000,addEventListener:jest.fn(),prompt:jest.fn(()=>'Compared receipts')},
     document:{createElement:()=>dialog,body:{append:jest.fn()},querySelector:s=>s.includes('table-responsive')?pane:row},
     CSS:{escape:String},localStorage:{getItem:()=> 'manager-token'},showNotification:jest.fn(),
     fetch:jest.fn().mockResolvedValueOnce({ok:false,json:async()=>({message:'Review changed'})})
       .mockResolvedValueOnce({ok:true,json:async()=>({success:true})}),loadPayments:jest.fn(async()=>{pane.scrollTop=0;pane.scrollLeft=0;})});
   require('vm').runInContext(require('fs').readFileSync(require.resolve('../dist/property-management/js/notes.js'),'utf8'),ctx);
   ctx.openPaymentMatchSuggestion(pair.localId);
-  expect(dialog.showModal).toHaveBeenCalled();
+  expect(dialog.showPopover).toHaveBeenCalled();
+  expect(dialog.style.top).toBe(`${decision==='duplicate'?rowTop+46:rowTop-242}px`);
+  expect(dialog.innerHTML).not.toContain('textarea');
   expect(dialog.innerHTML).toContain('2 suggested matches');
   expect(dialog.innerHTML).not.toContain('Unrelated receipt');
   expect(ctx.fetch).not.toHaveBeenCalled();
   const event={preventDefault:jest.fn(),submitter:button};
   await form.onsubmit(event);
   expect(alert.textContent).toBe('Review changed');
-  expect(dialog.close).not.toHaveBeenCalled();
+  expect(dialog.hidePopover).not.toHaveBeenCalled();
   await form.onsubmit(event);
   expect(JSON.parse(ctx.fetch.mock.calls[1][1].body)).toMatchObject({importId:second.importId,fingerprint:second.fingerprint,decision});
-  expect(dialog.close).toHaveBeenCalledTimes(1);
+  if(decision==='duplicate'){
+    expect(ctx.window.prompt).not.toHaveBeenCalled();
+    expect(JSON.parse(ctx.fetch.mock.calls[1][1].body)).not.toHaveProperty('reason');
+  }
+  expect(dialog.hidePopover).toHaveBeenCalledTimes(1);
   expect(state).toMatchObject({paymentPage:2,paymentWorkspaceTab:'transactions'});
   expect(pane).toEqual({scrollTop:480,scrollLeft:20});
   expect(row.focus).toHaveBeenCalledWith({preventScroll:true});

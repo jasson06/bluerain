@@ -56,10 +56,11 @@ function register(context) {
     let session;
     try {
       const {propertyId} = req.params;
-      const {localId,importId,fingerprint,decision,reason} = req.body || {};
+      const {localId,importId,fingerprint,decision,reason=''} = req.body || {};
       if (![localId,importId,propertyId].every(v => typeof v === 'string' && /^[a-f\d]{24}$/i.test(v))
         || !['separate','duplicate'].includes(decision) || typeof fingerprint !== 'string'
-        || typeof reason !== 'string' || !reason.trim() || reason.trim().length > 500) fail(400,'Select a pair and enter a reason of up to 500 characters.');
+        || typeof reason !== 'string' || reason.trim().length > 500) fail(400,'Select a valid pair and decision. Notes must be at most 500 characters.');
+      if (decision === 'separate' && !reason.trim()) fail(400,'Enter a reason to keep the payments separate.');
       session = await context.Payment.db.startSession();
       await session.withTransaction(async () => {
         const manager = await context.Manager.findById(req.profileManagerId).select('assignedProjects').session(session).lean();
@@ -80,7 +81,7 @@ function register(context) {
           local.preVoidPostingStatus = local.postingStatus || 'posted';
           local.postingStatus = 'voided';
           local.voidedAt = now;
-          local.voidReason = `Matched to QuickBooks-linked payment ${importId}: ${reason.trim()}`;
+          local.voidReason = `Matched to QuickBooks-linked payment ${importId}${reason.trim()?`: ${reason.trim()}`:''}`;
           local.reinstatedAt = null;
           if (local.applyTo === 'deposit' || pair.imported.some(p => p.applyTo === 'deposit')) {
             const tenant = await context.Tenant.findOne({_id:local.tenantId,projectId:propertyId}).session(session);

@@ -688,28 +688,49 @@ function openPaymentMatchSuggestion(paymentId) {
  const propertyId=state.currentProperty?._id, data=state.paymentWorkspace;
  const pairs=(data?.possibleDuplicates||[]).filter(pair=>pair.localId===paymentId||pair.imported.some(p=>p.id===paymentId));
  if(!propertyId||!pairs.length)return showNotification('This payment no longer has a suggested match. Refresh Payments to check again.','info');
- const dialog=document.createElement('dialog');
+ const row=document.querySelector(`[data-notification-payment="${CSS.escape(paymentId)}"]`);
+ if(!row)return showNotification('Open this payment in the payment list to review the suggestion.','info');
+ const dialog=document.createElement('section');
  dialog.className='payment-match-suggestion';
+ dialog.setAttribute('popover','auto');
+ dialog.setAttribute('role','dialog');
  dialog.setAttribute('aria-labelledby','paymentMatchSuggestionTitle');
  const tenantName=data.customers?.find(t=>String(t.tenantId)===pairs[0].tenantId)?.tenantName||pairs[0].tenantId;
- dialog.innerHTML=`<form><header><h2 id="paymentMatchSuggestionTitle">Review payment match</h2><button class="btn-secondary" type="button" data-close>Close</button></header>
+ dialog.innerHTML=`<form><header><h2 id="paymentMatchSuggestionTitle">Review payment match</h2><button class="btn-secondary" type="button" data-close autofocus>Close</button></header>
  <p><strong>${escapeHtml(tenantName)}</strong> · ${pairs.length===1?'1 suggested match':`${pairs.length} suggested matches`}</p>
- <p>Confirm only if both receipts record the same collection. The QuickBooks receipt and its allocations will count toward the balance. The local posting will be voided and retained in history. Nothing changes in QuickBooks.</p>
- <label>Reason for your decision <textarea name="reason" required maxlength="500" rows="2" placeholder="For example, verified money order number"></textarea></label>
+ <p>Same collection? Confirm to count the QuickBooks receipt once and keep the local posting in history.</p>
  ${pairs.map((pair,i)=>`<section><div class="payment-match-comparison"><div><h3>Local collection</h3>${paymentMatchDetail(pair.local)}</div><div><h3>QuickBooks receipt (kept)</h3>${pair.imported.map(paymentMatchDetail).join('')}</div></div>
  ${pair.hasCredit?'<p>Resolve credit allocations before confirming this match.</p>':''}
  <footer><button type="submit" class="btn-secondary" data-pair="${i}" value="separate">Keep separate</button> <button type="submit" class="btn-primary" data-pair="${i}" value="duplicate" ${pair.hasCredit?'disabled':''}>Confirm match</button></footer></section>`).join('')}
  <p role="alert"></p></form>`;
  const form=dialog.querySelector('form'),alert=dialog.querySelector('[role="alert"]');
  let saving=false;
- dialog.querySelector('[data-close]').onclick=()=>dialog.close();
- dialog.addEventListener('cancel',e=>{if(saving)e.preventDefault();});
- dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ const position=()=>{
+   if(!row.isConnected){dialog.hidePopover();return;}
+   const rect=row.getBoundingClientRect(),gap=6;
+   const paneRect=row.closest('.table-responsive')?.getBoundingClientRect();
+   if(rect.bottom<=Math.max(0,paneRect?.top??0)||rect.top>=Math.min(window.innerHeight,paneRect?.bottom??window.innerHeight)){dialog.hidePopover();return;}
+   const below=window.innerHeight-rect.bottom-gap-8,above=rect.top-gap-8;
+   const useBelow=below>=dialog.scrollHeight+2 || below>=above;
+   dialog.style.maxHeight=`${Math.max(0,useBelow?below:above)}px`;
+   dialog.style.left=`${Math.max(8,Math.min(rect.right-dialog.offsetWidth,window.innerWidth-dialog.offsetWidth-8))}px`;
+   dialog.style.top=`${useBelow?rect.bottom+gap:rect.top-gap-dialog.offsetHeight}px`;
+ };
+ dialog.querySelector('[data-close]').onclick=()=>dialog.hidePopover();
+ const onScroll=e=>{if(e.target===window||!dialog.contains(e.target))position();};
+ dialog.addEventListener('toggle',e=>{
+   if(e.newState!=='closed')return;
+   window.removeEventListener('scroll',onScroll,true);
+   window.removeEventListener('resize',position);
+   dialog.remove();
+ });
  form.onsubmit=async e=>{
    e.preventDefault();
-   const button=e.submitter,reason=form.elements.reason.value.trim();
+   const button=e.submitter;
    if(saving||!button||!button.value)return;
-   if(!reason){alert.textContent='Enter a reason for this decision.';form.elements.reason.focus();return;}
+   const reason=button.value==='separate'?window.prompt('Why should these payments stay separate?'):'';
+   if(reason===null)return;
+   if(button.value==='separate'&&(!reason.trim()||reason.trim().length>500)){alert.textContent='Enter a reason of 1–500 characters to keep the payments separate.';return;}
    if(state.currentProperty?._id!==propertyId){alert.textContent='The selected property changed. Close this review.';return;}
    const pair=pairs[Number(button.dataset.pair)];
    const scrollPane=()=>document.querySelector('#paymentsList > .table-responsive');
@@ -720,7 +741,7 @@ function openPaymentMatchSuggestion(paymentId) {
    alert.textContent='';
    try {
      await savePaymentMatchDecision(propertyId,pair,button.value,reason);
-     dialog.close();
+     dialog.hidePopover();
      if(state.currentProperty?._id===propertyId){
        const refreshed=scrollPane();
        if(refreshed && pane){refreshed.scrollTop=top;refreshed.scrollLeft=left;}
@@ -730,7 +751,10 @@ function openPaymentMatchSuggestion(paymentId) {
    finally {saving=false;controls.forEach(b=>b.disabled=false);}
  };
  document.body.append(dialog);
- dialog.showModal();
+ dialog.showPopover();
+ position();
+ window.addEventListener('scroll',onScroll,true);
+ window.addEventListener('resize',position);
 }
 
 function renderDuplicateReviews(data) {
@@ -740,7 +764,7 @@ function renderDuplicateReviews(data) {
    !paymentId || pair.localId===paymentId || pair.imported.some(p=>p.id===paymentId));
  const tenantName=id=>data.customers?.find(t=>String(t.tenantId)===String(id))?.tenantName||String(id);
  const detail=paymentMatchDetail;
- const history=(data.localPayments||[]).flatMap(p=>(p.duplicateReviews||[]).map(r=>`<li>${escapeHtml(paymentWorkspaceDate(r.at))} · ${escapeHtml(tenantName(p.tenantId))} · ${r.decision==='duplicate'?'Matched to QuickBooks':'Kept separate'}: ${escapeHtml(r.reason)} <small>(manager ${escapeHtml(String(r.reviewer))}; local ${escapeHtml(String(p._id))}; import ${escapeHtml(String(r.importId))})</small></li>`));
+ const history=(data.localPayments||[]).flatMap(p=>(p.duplicateReviews||[]).map(r=>`<li>${escapeHtml(paymentWorkspaceDate(r.at))} · ${escapeHtml(tenantName(p.tenantId))} · ${r.decision==='duplicate'?'Matched to QuickBooks':'Kept separate'}${r.reason?`: ${escapeHtml(r.reason)}`:''} <small>(manager ${escapeHtml(String(r.reviewer))}; local ${escapeHtml(String(p._id))}; import ${escapeHtml(String(r.importId))})</small></li>`));
  return `<div class="payments-header"><div><h3>Payment matches</h3><p>Cash or money orders recorded at collection may appear in QuickBooks after deposit. Compare each local collection with the QuickBooks receipt and its allocations. Confirm a match only if both record the same payment.</p></div><button class="btn-secondary" onclick="loadPaymentWorkspace(state.currentProperty._id)">Refresh</button></div>
  ${paymentId?`<p>Showing reviews for the selected payment. <button class="overview-row-action" onclick="selectPaymentWorkspace('duplicates')">Show all payment matches</button></p>`:''}
  ${pairs.length?`<div class="overview-table-wrap"><table class="overview-table"><thead><tr><th>Tenant / total</th><th>Unlinked local posting</th><th>QuickBooks-linked receipt and allocations (kept)</th><th>Review</th></tr></thead><tbody>${pairs.map(({pair:p,index:i})=>`<tr><td>${escapeHtml(tenantName(p.tenantId))}<br>$${Number(p.total).toFixed(2)}</td><td>${detail(p.local)}</td><td>${p.imported.map(detail).join('')}</td><td><button class="overview-row-action" onclick="decidePaymentDuplicate(${i},'separate')">Keep separate</button> <button class="overview-row-action" onclick="decidePaymentDuplicate(${i},'duplicate')" ${p.hasCredit?'disabled':''}>Confirm match</button>${p.hasCredit?'<p>Resolve credit allocations first.</p>':''}</td></tr>`).join('')}</tbody></table></div>`:paymentWorkspaceEmpty('fa-circle-check','No payment matches to review','No unreviewed local and QuickBooks-linked payment pairs match.')}
@@ -750,11 +774,10 @@ function renderDuplicateReviews(data) {
 async function decidePaymentDuplicate(index,decision) {
  const propertyId=state.currentProperty._id,pair=state.paymentWorkspace?.possibleDuplicates?.[index];
  if(!pair)return showNotification('Refresh and review the pair again.','error');
- const reason=window.prompt(decision==='duplicate'
-   ? 'Confirm these are the same payment? The QuickBooks receipt and its allocations will count toward the balance. The local posting will be voided and kept in the ledger history. Nothing changes in QuickBooks. Enter your reason to confirm.'
-   : 'Keep both payments posted? Enter the reason these are separate receipts.');
+ if(decision==='duplicate'&&!window.confirm('Match these payments? The QuickBooks receipt will count once and the local posting will stay in history.'))return;
+ const reason=decision==='separate'?window.prompt('Keep both payments posted? Enter the reason these are separate receipts.'):'';
  if(reason===null)return;
- if(!reason.trim()||reason.trim().length>500)return showNotification('Enter a reason of 1–500 characters.','error');
+ if(decision==='separate'&&(!reason.trim()||reason.trim().length>500))return showNotification('Enter a reason of 1–500 characters.','error');
  try {await savePaymentMatchDecision(propertyId,pair,decision,reason.trim());}
  catch(error){showNotification(error.message,'error');}
 }
@@ -762,7 +785,7 @@ async function decidePaymentDuplicate(index,decision) {
 async function savePaymentMatchDecision(propertyId,pair,decision,reason) {
    const response=await fetch(`${API_URL}/properties/${propertyId}/quickbooks/payment-workspace/duplicate-review`,{
      method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${localStorage.getItem('token')||''}`},
-     body:JSON.stringify({localId:pair.localId,importId:pair.importId,fingerprint:pair.fingerprint,decision,reason:reason.trim()})
+     body:JSON.stringify({localId:pair.localId,importId:pair.importId,fingerprint:pair.fingerprint,decision,...(reason.trim()?{reason:reason.trim()}:{})})
    });
    const result=await response.json();
    if(!response.ok)throw new Error(result.message||result.error||'Unable to save review');
