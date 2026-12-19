@@ -214,6 +214,48 @@ function viewUnitDetails(unitId) {
     // Set the current unit ID for export
     state.currentUnitId = unitId;
 
+    const formatEquipmentDate = value => value ? String(value).slice(0, 10) : 'N/A';
+    const formatEquipmentCost = value => {
+        if (value == null || value === '') return 'N/A';
+        const amount = Number(value);
+        return Number.isFinite(amount)
+            ? `$${amount.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`
+            : 'N/A';
+    };
+    const equipmentDetailsHtml = (unit.equipment || []).length
+        ? (unit.equipment || []).map((eq, index) => `
+            <article class="equipment-detail-card">
+              <div class="equipment-detail-header">
+                <div class="equipment-detail-icon"><i class="fas fa-screwdriver-wrench"></i></div>
+                <div>
+                  <h4>${escapeHtml(eq.category || eq.name || 'Equipment')}</h4>
+                  ${eq.name && eq.category !== eq.name ? `<p>${escapeHtml(eq.name)}</p>` : ''}
+                </div>
+                <span class="equipment-detail-count">${index + 1}</span>
+              </div>
+              <div class="equipment-detail-grid">
+                <div><span>Category</span><strong>${escapeHtml(eq.category || 'N/A')}</strong></div>
+                <div><span>Name</span><strong>${escapeHtml(eq.name || 'N/A')}</strong></div>
+                <div><span>Brand</span><strong>${escapeHtml(eq.brand || 'N/A')}</strong></div>
+                <div><span>Model</span><strong>${escapeHtml(eq.model || 'N/A')}</strong></div>
+                <div><span>Serial number</span><strong>${escapeHtml(eq.serialNumber || 'N/A')}</strong></div>
+                <div><span>Fuel / power</span><strong>${escapeHtml(eq.powerType || 'N/A')}</strong></div>
+                <div><span>Capacity / size</span><strong>${escapeHtml(eq.capacity || 'N/A')}</strong></div>
+                <div><span>Location</span><strong>${escapeHtml(eq.location || 'N/A')}</strong></div>
+                <div><span>Manufactured year</span><strong>${escapeHtml(eq.manufacturedYear ?? 'N/A')}</strong></div>
+                <div><span>Installed date</span><strong>${escapeHtml(formatEquipmentDate(eq.installedDate))}</strong></div>
+                <div><span>Warranty expires</span><strong>${escapeHtml(formatEquipmentDate(eq.warrantyExpires))}</strong></div>
+                <div><span>Last service</span><strong>${escapeHtml(formatEquipmentDate(eq.lastServiceDate))}</strong></div>
+                <div><span>Next service</span><strong>${escapeHtml(formatEquipmentDate(eq.nextServiceDate))}</strong></div>
+                <div><span>Service provider</span><strong>${escapeHtml(eq.serviceProvider || 'N/A')}</strong></div>
+                <div><span>Estimated replacement cost</span><strong>${escapeHtml(formatEquipmentCost(eq.estimatedReplacementCost))}</strong></div>
+                <div><span>Condition</span><strong>${escapeHtml(eq.condition ? eq.condition.charAt(0).toUpperCase() + eq.condition.slice(1) : 'Not rated')}</strong></div>
+              </div>
+              <div class="equipment-detail-notes"><span>Notes</span><p>${eq.notes ? escapeHtml(eq.notes) : 'No notes'}</p></div>
+            </article>
+          `).join('')
+        : '<div class="equipment-detail-empty"><i class="fas fa-screwdriver-wrench"></i><span>No equipment recorded</span></div>';
+
     // Utility account info and bills
     const utilities = [
         { type: 'Water', key: 'water' },
@@ -290,13 +332,13 @@ function viewUnitDetails(unitId) {
       <div class="unit-section">
         <h3>Unit Profile</h3>
         <p><strong>Building:</strong> ${escapeHtml(unit.profile?.building || 'N/A')} | <strong>Floor plan:</strong> ${escapeHtml(unit.profile?.floorPlan || 'N/A')}</p>
-        <p><strong>Condition:</strong> ${escapeHtml(unit.profile?.condition || 'Not rated')} | <strong>Available:</strong> ${escapeHtml(unit.profile?.availableDate || 'N/A')}</p>
-        <p><strong>Parking:</strong> ${escapeHtml(unit.profile?.parking || 'N/A')} | <strong>Storage:</strong> ${escapeHtml(unit.profile?.storage || 'N/A')}</p>
+        <p><strong>Condition:</strong> ${escapeHtml(unit.profile?.condition || 'Not rated')} | <strong>Available:</strong> ${escapeHtml(unit.profile?.availableDate || 'N/A')} | <strong>Last renovation:</strong> ${escapeHtml(unit.profile?.lastRenovation || 'N/A')}</p>
+        <p><strong>Parking:</strong> ${escapeHtml(unit.profile?.parking || 'N/A')} | <strong>Storage:</strong> ${escapeHtml(unit.profile?.storage || 'N/A')} | <strong>Security deposit:</strong> ${escapeHtml(unit.profile?.securityDeposit == null ? 'N/A' : `$${Number(unit.profile.securityDeposit).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`)}</p>
         <p><strong>Notes:</strong> ${escapeHtml(unit.profile?.notes || 'N/A')}</p>
       </div>
       <div class="unit-section">
         <h3>Equipment & Appliances (${(unit.equipment||[]).length})</h3>
-        ${(unit.equipment||[]).length ? (unit.equipment||[]).map(eq=>`<div class="equipment-summary"><strong>${escapeHtml(eq.category||eq.name||'Equipment')}</strong> — ${escapeHtml([eq.brand,eq.model].filter(Boolean).join(' ')||'Brand/model not provided')}<br><span>Serial: ${escapeHtml(eq.serialNumber||'N/A')} · Installed: ${escapeHtml(eq.installedDate?String(eq.installedDate).slice(0,10):'N/A')} · Condition: ${escapeHtml(eq.condition||'Not rated')} · Next service: ${escapeHtml(eq.nextServiceDate?String(eq.nextServiceDate).slice(0,10):'N/A')}</span></div>`).join('') : '<span class="tenant-detail-value">No equipment recorded</span>'}
+        ${equipmentDetailsHtml}
       </div>
       <div class="unit-section">
         <h3>Utilities</h3>

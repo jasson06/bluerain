@@ -36,7 +36,7 @@
   body.mobile-context-add-ready #addPaymentBtn,
   body.mobile-context-add-ready #sendApplicationBtn,
   body.mobile-context-add-ready #portfolioRecordPayment { display:none!important; }
-  #mobileBottomNav.scroll-hidden:not(:focus-within) { transform:translateY(calc(100% + 20px)); pointer-events:none; }
+  #mobileBottomNav.scroll-hidden:not(:focus-within) { transform:translateY(calc(65% + 20px)); pointer-events:none; }
   #payments .payment-period-toolbar { display:flex!important; flex-direction:column; align-items:stretch!important; padding:6px!important; gap:4px!important; margin:2px 0 6px!important; border-radius:10px; }
   #payments .payment-period-controls { display:grid!important; grid-template-columns:minmax(0,1fr) auto auto; gap:5px!important; min-width:0; }
   .payment-period-controls label { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
@@ -219,7 +219,7 @@
   }
   .portfolio-maintenance-cards .compact-maintenance-grid { height:auto!important; }
   .maintenance-thread-messages { max-height:240px!important; overflow:auto; }
-  #portfolioOverviewSection:not(.portfolio-tasks-only) #portfolioTasksSidebar { height:auto!important; max-height:340px!important; overflow:auto; }
+  #portfolioOverviewSection:not(.portfolio-tasks-only) #portfolioTasksSidebar { height:auto!important;  overflow:auto; }
   .portfolio-performance-table th,.portfolio-performance-table td { padding:3px 7px!important; }
   .portfolio-performance-table th,.portfolio-performance-table:not(.portfolio-mobile-summary-table) td { font-size:.70rem!important; }
   .portfolio-comparison-pagination { gap:1px!important; margin-top:6px!important; padding-top:6px!important; }
