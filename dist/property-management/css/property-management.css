@@ -4758,7 +4758,7 @@ body.dark-theme .portfolio-task-meta {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 8px;
-        padding: 5px 12px calc(5px + env(safe-area-inset-bottom, 0px));
+        padding: 0px 12px calc(0px + env(safe-area-inset-bottom, 0px));
         background: linear-gradient(135deg, rgba(255,255,255,0.94), rgba(239,246,255,0.98));
         border: 1px solid rgba(191,219,254,0.95);
         border-radius: 24px 24px 24px 24px;
@@ -4783,11 +4783,11 @@ body.dark-theme .portfolio-task-meta {
   }
 
     .mobile-nav-btn i {
-        font-size: 1.05rem;
+        font-size: 0.85rem;
   }
 
     .mobile-nav-btn span {
-        font-size: 0.64rem;
+        font-size: 0.6rem;
         font-weight: 700;
         letter-spacing: 0.02em;
     }
