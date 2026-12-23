@@ -64,6 +64,19 @@ The tenant signs in again for the destination tenancy; the old portal session
 does not carry over. Transfers use a MongoDB transaction, so the deployment
 must support transactions (a replica set or sharded cluster).
 
+## Vendor maintenance dates
+
+`GET /api/vendors/:vendorId/maintenance-schedules` returns `{ schedules: [...] }`
+for the vendor's non-completed recurring schedules, including future schedules
+without a work item. The vendor's Upcoming view groups these visits by Chicago
+calendar date and does not offer work-order actions. Due Now contains actionable
+work orders; historical work uses its own scheduled date and rate, not the
+schedule's next date. Recurring-only jobs are omitted from New Jobs and In Progress.
+On completion, the following visit advances by a calendar interval in
+`America/Chicago`, from the due date or the completion day if overdue.
+For one-time requests, `GET /api/vendors/:vendorId/assigned-items/:projectId`
+includes the linked request's `scheduledFor`, or `null` if unscheduled.
+
 ## Manager email notifications
 
 Managers can opt in to individual immediate emails under **My profile > Email notifications**.

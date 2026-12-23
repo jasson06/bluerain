@@ -932,6 +932,27 @@ serverContext.app.delete("/api/delete-photo/:vendorId/:itemId/:photoUrl", async 
 });
 }
 
+function get_api_vendors_vendorId_maintenance_schedules() {
+serverContext.app.get('/api/vendors/:vendorId/maintenance-schedules', async (req, res) => {
+  const { vendorId } = req.params;
+  if (!serverContext.mongoose.Types.ObjectId.isValid(vendorId)) {
+    return res.status(400).json({ message: 'Invalid vendor ID.' });
+  }
+  try {
+    const schedules = await serverContext.MaintenanceSchedule.find({
+      assignedVendor: vendorId, status: { $ne: 'completed' }
+    }).select('_id title description frequency intervalDays nextScheduledDate cost projectId')
+      .populate('projectId', '_id name address')
+      .sort({ nextScheduledDate: 1, _id: 1 })
+      .lean();
+    return res.json({ schedules });
+  } catch (error) {
+    console.error('Error fetching vendor maintenance schedules:', error);
+    return res.status(500).json({ message: 'Failed to fetch maintenance schedules.' });
+  }
+});
+}
+
 function get_api_vendors_vendorId_assigned_items_projectId() {
 // COMBINED: Fetch Assigned Items for a Vendor by Project
 serverContext.app.get('/api/vendors/:vendorId/assigned-items/:projectId', async (req, res) => {
@@ -973,11 +994,15 @@ serverContext.app.get('/api/vendors/:vendorId/assigned-items/:projectId', async 
     const laborCostMap = {};
     const assignedIds = new Set(assignedItems.map(item => String(item.itemId)));
     const scheduleByItem = new Map();
+    const requestByItem = new Map();
     estimates.forEach(est => {
       est.lineItems.forEach(cat => {
         cat.items.forEach(item => {
           if (item.maintenanceScheduleId && assignedIds.has(String(item._id))) {
             scheduleByItem.set(String(item._id), String(item.maintenanceScheduleId));
+          }
+          if (item.maintenanceRequestId && assignedIds.has(String(item._id))) {
+            requestByItem.set(String(item._id), String(item.maintenanceRequestId));
           }
           if (item._id && typeof item.laborCost !== "undefined") {
             laborCostMap[item._id.toString()] = item.laborCost;
@@ -986,13 +1011,29 @@ serverContext.app.get('/api/vendors/:vendorId/assigned-items/:projectId', async 
       });
     });
 
-    const nextDateBySchedule = new Map();
+    const scheduleDetails = new Map();
+    const visitHistory = new Map();
     if (scheduleByItem.size) {
       const schedules = await serverContext.MaintenanceSchedule.find({
         projectId, _id: { $in: [...new Set(scheduleByItem.values())] }
-      }).select('nextScheduledDate').lean();
+      }).select('nextScheduledDate frequency intervalDays cost history.estimateItemId history.scheduledFor history.cost').lean();
       for (const schedule of schedules) {
-        nextDateBySchedule.set(String(schedule._id), schedule.nextScheduledDate);
+        scheduleDetails.set(String(schedule._id), schedule);
+        for (const visit of schedule.history || []) {
+          if (scheduleByItem.get(String(visit.estimateItemId)) === String(schedule._id)) {
+            visitHistory.set(String(visit.estimateItemId), visit);
+          }
+        }
+      }
+    }
+
+    const scheduledForByRequest = new Map();
+    if (requestByItem.size) {
+      const requests = await serverContext.MaintenanceRequest.find({
+        projectId, assignedVendor: vendorId, _id: { $in: [...new Set(requestByItem.values())] }
+      }).select('scheduledFor').lean();
+      for (const request of requests) {
+        scheduledForByRequest.set(String(request._id), request.scheduledFor);
       }
     }
 
@@ -1011,7 +1052,15 @@ serverContext.app.get('/api/vendors/:vendorId/assigned-items/:projectId', async 
       
       const maintenanceScheduleId = scheduleByItem.get(String(item.itemId));
       if (maintenanceScheduleId) {
-        return { ...item.toObject(), maintenanceScheduleId, nextScheduledDate: nextDateBySchedule.get(maintenanceScheduleId) || null };
+        const schedule = scheduleDetails.get(maintenanceScheduleId);
+        const visit = visitHistory.get(String(item.itemId));
+        return { ...item.toObject(), maintenanceScheduleId, nextScheduledDate: schedule?.nextScheduledDate ?? null,
+          scheduledFor: visit ? visit.scheduledFor : schedule?.nextScheduledDate, historicalVisit: Boolean(visit),
+          frequency: schedule?.frequency, intervalDays: schedule?.intervalDays, cost: visit?.cost ?? schedule?.cost ?? item.total };
+      }
+      const requestId = requestByItem.get(String(item.itemId));
+      if (requestId) {
+        return { ...item.toObject(), scheduledFor: scheduledForByRequest.get(requestId) ?? null };
       }
       return item;
     });
@@ -1199,6 +1248,7 @@ return {
   patch_api_vendors_vendorId_assigned_items_update,
   post_api_assign_items,
   delete_api_delete_photo_vendorId_itemId_photoUrl,
+  get_api_vendors_vendorId_maintenance_schedules,
   get_api_vendors_vendorId_assigned_items_projectId,
   patch_api_clear_vendor_assignment_itemId,
   get_api_projects_projectId_vendors,

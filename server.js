@@ -2275,6 +2275,7 @@ serverFlows["uploads"].get_api_photos_itemId();
 // ============================================================================
 // [FLOW: vendors] Vendors and assignments (continued)
 // ============================================================================
+serverFlows["vendors"].get_api_vendors_vendorId_maintenance_schedules();
 serverFlows["vendors"].get_api_vendors_vendorId_assigned_items_projectId();
 
 serverFlows["vendors"].patch_api_clear_vendor_assignment_itemId();

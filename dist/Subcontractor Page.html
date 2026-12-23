@@ -516,10 +516,10 @@ button:hover,
 
 @media (max-width: 600px) {
   header.header {
-    flex-direction: column;
+    
     align-items: flex-start;
     padding: 14px 8px;
-    font-size: 20px;
+    font-size: 13px;
   }
   header.header h1 {
     font-size: 1.2em;
@@ -529,7 +529,7 @@ button:hover,
   .logout-button {
     width: 100%;
     margin: 4px 0 0 0;
-    font-size: 14px;
+    font-size: 11px;
     padding: 9px 0;
   }
 }
@@ -602,6 +602,13 @@ button:hover,
   overflow: hidden;
 }
 
+.maintenance-switch { display: flex; gap: 8px; margin-bottom: 12px; }
+.maintenance-switch button { border: 1px solid #007bff; border-radius: 999px; padding: 8px 12px; background: white; color: #1e40af; cursor: pointer; }
+.maintenance-switch button[aria-pressed="true"] { background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.04)), linear-gradient(135deg, rgba(37, 99, 235, 0.94) 0%, rgba(14, 165, 233, 0.9) 55%, rgba(15, 118, 110, 0.88) 100%); color: white; }
+.maintenance-switch span { border-radius: 1em; background: #007bff; color: #ffffff; padding: 1px 7px; }
+#maintenance [hidden] { display: none; }
+.maintenance-date-group { margin: 8px 0 0; }
+
 .maintenance-card-heading {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -614,17 +621,55 @@ button:hover,
   overflow-wrap: anywhere;
 }
 
-.maintenance-status-badge {
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: #e0ecff;
-  color: #1d4ed8;
-  font-size: 12px;
-  font-weight: 600;
+.maintenance-card-summary {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  text-align: right;
+  font-size: 13px;
 }
 
-.maintenance-status-badge.status-in-progress { background: #fef3c7; color: #78350f; }
-.maintenance-status-badge.status-rework { background: #fee2e2; color: #991b1b; }
+.maintenance-rate {
+  color: #0f172a;
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.maintenance-rate small {
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.maintenance-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 4px 10px;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1e40af;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-transform: capitalize;
+}
+
+.maintenance-status-badge::before {
+  content: "";
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.maintenance-status-badge.status-scheduled { background: #f0fdfa; border-color: #99f6e4; color: #115e59; }
+.maintenance-status-badge.status-in-progress { background: #fffbeb; border-color: #fde68a; color: #854d0e; }
+.maintenance-status-badge.status-rework { background: #fff1f2; border-color: #fecdd3; color: #9f1239; }
 
 .maintenance-meta {
   display: grid;
@@ -1223,7 +1268,7 @@ button:hover,
 
 @media (max-width: 480px) {
   #job-tabs {
-    top: 78px;
+    top: 90px;
     padding: 8px 8px 10px;
   }
 
@@ -1308,7 +1353,7 @@ button:hover,
 <header class="header">
   <div style="display: flex; flex-direction: column;">
     <h1>Subcontractor Dashboard</h1>
-    <span id="vendor-name-label" style="font-size:16px;font-weight:500;background:#e0e7ff;color:#2563eb;padding:7px 16px;border-radius:8px;margin-top:8px;"></span>
+    <span id="vendor-name-label" style="font-weight:500;background:#e0e7ff;color:#2563eb;padding:7px 16px;border-radius:8px;margin-top:8px;"></span>
   </div>
   <div style="display: flex; gap: 10px; align-items: center;">
     <button class="btn" onclick="goToInvoicePage()">Create Invoice</button>
@@ -1337,7 +1382,12 @@ button:hover,
   </section>
   <section id="maintenance" class="section-tab">
     <h2>Maintenance</h2>
+    <div class="maintenance-switch" role="group" aria-label="Maintenance views">
+      <button type="button" id="due-view" aria-pressed="true" aria-controls="maintenance-container" onclick="selectMaintenanceView(false)">Due Now <span id="due-count">0</span></button>
+      <button type="button" id="upcoming-view" aria-pressed="false" aria-controls="upcoming-container" onclick="selectMaintenanceView(true)">Upcoming <span id="upcoming-count">0</span></button>
+    </div>
     <div id="maintenance-container" class="scroll-container"></div>
+    <div id="upcoming-container" class="scroll-container" hidden></div>
   </section>
   <section id="rework" class="section-tab">
     <h2>Rework</h2>
@@ -1448,6 +1498,7 @@ align-items: center;
 
   <script>
 let maintenanceItemsCache = [];
+let upcomingVisits = [];
 let maintenancePhotoHydrationStarted = false;
 let maintenancePhotoHydrationComplete = false;
 let maintenancePhotoViewer = {
@@ -1509,6 +1560,7 @@ function getDashboardContainerIds() {
     "new-jobs-container",
     "in-progress-container",
     "maintenance-container",
+    "upcoming-container",
     "rework-container",
     "completed-container"
   ];
@@ -1538,6 +1590,7 @@ function setDashboardLoadingState(isLoading) {
     "new-jobs-container": "Loading new jobs...",
     "in-progress-container": "Loading active jobs...",
     "maintenance-container": "Loading maintenance items...",
+    "upcoming-container": "Loading upcoming visits...",
     "rework-container": "Loading rework items...",
     "completed-container": "Loading completed jobs..."
   };
@@ -1639,11 +1692,44 @@ function isMaintenanceAssignment(item) {
     .some(id => normalizeObjectId(id).trim() !== "");
 }
 
-function formatScheduledDate(value) {
-  const date = value ? new Date(value) : null;
-  return date && Number.isFinite(date.getTime())
-    ? date.toLocaleDateString("en-US", { timeZone: "UTC" })
-    : "N/A";
+const chicagoCalendar = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Chicago", year: "numeric", month: "numeric", day: "numeric"
+});
+const visitDateLabel = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC", weekday: "short", month: "short", day: "numeric"
+});
+
+// Represent Chicago civil dates as UTC day numbers so DST never changes their distance.
+function chicagoDay(value) {
+  if (!value) return null;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return Date.parse(value) / 86400000;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  const parts = Object.fromEntries(chicagoCalendar.formatToParts(date).map(part => [part.type, part.value]));
+  return Date.UTC(parts.year, parts.month - 1, parts.day) / 86400000;
+}
+
+function visitDetails(item, today) {
+  const day = chicagoDay(item.scheduledFor);
+  const delta = day - today;
+  const days = `${Math.abs(delta)} day${Math.abs(delta) === 1 ? "" : "s"}`;
+  const relative = delta === 0 ? "Due today" : delta < 0 ? `Overdue by ${days}` : `in ${days}`;
+  const dateLabel = day === null ? "Not scheduled" : `${visitDateLabel.format(day * 86400000)} · ${relative}`;
+  const next = day === null ? null : new Date(day * 86400000);
+  let cadence;
+  switch (item.frequency) {
+    case "daily": cadence = "Every day"; if (next) next.setUTCDate(next.getUTCDate() + 1); break;
+    case "weekly": cadence = "Every week"; if (next) next.setUTCDate(next.getUTCDate() + 7); break;
+    case "monthly": cadence = "Every month"; if (next) next.setUTCMonth(next.getUTCMonth() + 1); break;
+    case "yearly": cadence = "Every year"; if (next) next.setUTCFullYear(next.getUTCFullYear() + 1); break;
+    case "custom":
+      if (Number.isInteger(item.intervalDays) && item.intervalDays > 0) {
+        cadence = item.intervalDays === 1 ? "Every day" : `Every ${item.intervalDays} days`;
+        if (next) next.setUTCDate(next.getUTCDate() + item.intervalDays);
+      }
+  }
+  return `<p><strong>Visit:</strong> ${dateLabel}</p>
+    ${cadence ? `<p>${cadence}${next ? ` · Next after this: ${visitDateLabel.format(next)}` : ""}</p>` : ""}`;
 }
 
 function isOpenMaintenanceStatus(status) {
@@ -1852,14 +1938,15 @@ async function fetchProjectAssignmentBundle(vendorId, projectId, options = {}) {
   const estimatesData = await estimatesResponse.json();
   const estimates = estimatesData.estimates || [];
   const assignedItems = assignedData.items || [];
+  const maintenanceLookup = buildMaintenanceLookupFromEstimates(estimates);
   const estimateIds = new Set(estimates.map(estimate => normalizeObjectId(estimate._id)).filter(Boolean));
   const bundle = {
     assignedItems,
     estimates,
-    maintenanceLookup: buildMaintenanceLookupFromEstimates(estimates),
+    maintenanceLookup,
     hasAssignedEstimate: assignedItems.some(item => {
       const estimateId = normalizeObjectId(item.estimateId);
-      return estimateId && estimateIds.has(estimateId);
+      return estimateIds.has(estimateId) && !item.maintenanceScheduleId && !maintenanceLookup.get(normalizeObjectId(item.itemId))?.maintenanceScheduleId;
     })
   };
 
@@ -1909,7 +1996,9 @@ function getMaintenanceItemById(itemId) {
 function updateMaintenanceTabCount() {
   const maintenanceTab = document.getElementById("tab-maintenance");
   if (!maintenanceTab) return;
-  const countMaintenance = document.querySelectorAll("#maintenance-container .maintenance-card").length;
+  document.getElementById("due-count").textContent = maintenanceItemsCache.length;
+  document.getElementById("upcoming-count").textContent = upcomingVisits.length;
+  const countMaintenance = maintenanceItemsCache.length + upcomingVisits.length;
   maintenanceTab.innerHTML = `Maintenance <span style="color:#fff;background:#d7a203;border-radius:10px;padding:2px 8px;font-size:13px;margin-left:6px;">${countMaintenance}</span>`;
 }
 
@@ -1968,7 +2057,7 @@ function updateMaintenanceCardStatus(itemId, status) {
   const statusElement = document.getElementById(`maintenance-status-${itemId}`);
   if (statusElement) {
     statusElement.className = `maintenance-status-badge ${getStatusClass(status)}`;
-    statusElement.textContent = status;
+    statusElement.textContent = status.replace(/-/g, " ");
   }
 
   const button = document.getElementById(`maintenance-status-btn-${itemId}`);
@@ -2086,11 +2175,10 @@ async function fetchMaintenanceAssignments(vendorId, projectGroups) {
   maintenancePhotoHydrationStarted = false;
   maintenancePhotoHydrationComplete = false;
 
-  if (!Array.isArray(projectGroups) || projectGroups.length === 0) {
-    maintenanceItemsCache = [];
-    renderMaintenanceAssignments([], { renderPhotos: false });
-    return;
-  }
+  const scheduleResponse = await fetch(`/api/vendors/${vendorId}/maintenance-schedules`, { cache: "no-store" });
+  if (!scheduleResponse.ok) throw new Error("Failed to load recurring maintenance visits.");
+  const { schedules } = await scheduleResponse.json();
+  const bySchedule = new Map(schedules.map(schedule => [normalizeObjectId(schedule._id), schedule]));
 
   const uniqueProjects = [];
   const seenProjectIds = new Set();
@@ -2128,53 +2216,100 @@ async function fetchMaintenanceAssignments(vendorId, projectGroups) {
         .filter(Boolean)
         .filter(item => isOpenMaintenanceStatus(item.status));
     } catch (error) {
-      console.error("Error fetching maintenance assignments:", error);
-      return [];
+      throw new Error(`Unable to load maintenance assignments for project ${projectId}`, { cause: error });
     }
   }));
 
-  maintenanceItemsCache = maintenanceGroups
-    .flat()
+  const today = chicagoDay(new Date());
+  const future = new Map();
+  for (const schedule of schedules) {
+    const dueDay = chicagoDay(schedule.nextScheduledDate);
+    if (dueDay === null || dueDay <= today) continue;
+    const id = normalizeObjectId(schedule._id);
+    future.set(id, {
+      itemId: `scheduled-${id}`, maintenanceScheduleId: id, name: schedule.title,
+      projectAddress: formatProjectAddress(schedule.projectId?.address || {}),
+      description: schedule.description, scheduledFor: schedule.nextScheduledDate,
+      frequency: schedule.frequency, intervalDays: schedule.intervalDays, cost: schedule.cost,
+      status: "scheduled"
+    });
+  }
+  maintenanceItemsCache = maintenanceGroups.flat().filter(item => {
+    if (!item.maintenanceScheduleId) return true;
+    const schedule = bySchedule.get(item.maintenanceScheduleId);
+    if (item.historicalVisit) return true;
+    item.scheduledFor = schedule?.nextScheduledDate ?? item.scheduledFor ?? item.nextScheduledDate;
+    item.cost = schedule?.cost ?? item.cost ?? item.total;
+    item.frequency = schedule?.frequency ?? item.frequency;
+    item.intervalDays = schedule?.intervalDays ?? item.intervalDays;
+    const dueDay = chicagoDay(item.scheduledFor);
+    if (item.status === "rework" || dueDay === null || dueDay <= today) return true;
+    if (!future.has(item.maintenanceScheduleId)) {
+      future.set(item.maintenanceScheduleId, { ...item, status: "scheduled" });
+    }
+    return false;
+  })
     .sort((left, right) => String(left.projectName || "").localeCompare(String(right.projectName || "")));
 
-  renderMaintenanceAssignments(maintenanceItemsCache, { renderPhotos: false });
+  upcomingVisits = [...future.values()].sort((a, b) => chicagoDay(a.scheduledFor) - chicagoDay(b.scheduledFor));
+  renderMaintenanceAssignments(maintenanceItemsCache, { renderPhotos: false, today });
+  renderMaintenanceAssignments(upcomingVisits, { upcoming: true, today });
+  updateMaintenanceTabCount();
 
   if (document.querySelector('.section-tab.active')?.id === 'maintenance') {
     ensureMaintenancePhotosLoaded();
   }
 }
 
+function selectMaintenanceView(upcoming) {
+  document.getElementById("due-view").setAttribute("aria-pressed", String(!upcoming));
+  document.getElementById("upcoming-view").setAttribute("aria-pressed", String(upcoming));
+  document.getElementById("maintenance-container").hidden = upcoming;
+  document.getElementById("upcoming-container").hidden = !upcoming;
+  if (!upcoming) ensureMaintenancePhotosLoaded();
+}
+
 function renderMaintenanceAssignments(items, options = {}) {
-  const container = document.getElementById("maintenance-container");
+  const container = document.getElementById(options.upcoming ? "upcoming-container" : "maintenance-container");
   if (!container) return;
   container.classList.remove("is-loading");
   const renderPhotos = options.renderPhotos ?? maintenancePhotoHydrationComplete;
 
   if (!Array.isArray(items) || items.length === 0) {
-    container.innerHTML = "<p>No maintenance items assigned.</p>";
+    container.innerHTML = options.upcoming ? "<p>No upcoming visits.</p>" : "<p>No maintenance work orders due now.</p>";
     return;
   }
 
+  const today = options.today ?? chicagoDay(new Date());
+  let previousDay;
   container.innerHTML = items.map(item => {
     const currentStatus = String(item.status || "new").toLowerCase();
-    const statusClass = getStatusClass(currentStatus);
+    const statusClass = currentStatus === "scheduled" ? "status-scheduled" : getStatusClass(currentStatus);
     const actionLabel = getMaintenanceActionLabel(currentStatus);
 
-    return `
+    const day = chicagoDay(item.scheduledFor);
+    const groupHeading = options.upcoming && previousDay !== day
+      ? `<h3 class="maintenance-date-group">${visitDateLabel.format(day * 86400000)}</h3>` : "";
+    previousDay = day;
+    const rate = item.cost ?? item.total;
+    return `${groupHeading}
       <article class="item-card maintenance-card" id="maintenance-card-${item.itemId}">
         <div class="maintenance-card-heading">
           <h3>${escapeHtml(item.name || "Unnamed Maintenance Item")}</h3>
-          <span class="maintenance-status-badge ${statusClass}" id="maintenance-status-${item.itemId}">${escapeHtml(currentStatus)}</span>
+          <div class="maintenance-card-summary">
+            <span class="maintenance-rate">${Number.isFinite(rate) ? `${rate.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0 })} <small></small>` : "<small>Rate not specified</small>"}</span>
+            <span class="maintenance-status-badge ${statusClass}" id="maintenance-status-${item.itemId}">${escapeHtml(currentStatus.replace(/-/g, " "))}</span>
+          </div>
         </div>
         <div class="maintenance-meta">
-          ${item.maintenanceScheduleId ? `<p><strong>Recurring maintenance &middot; Scheduled Date:</strong> ${formatScheduledDate(item.nextScheduledDate)}</p>` : ""}
+          ${visitDetails(item, today)}
           <p><strong>Project Address:</strong> ${renderProjectAddressLink(item.projectAddress)}</p>
         </div>
         <div class="maintenance-description">
           <strong>Description</strong>
           ${formatMaintenanceDescription(item.description)}
         </div>
-        <div class="maintenance-photo-grid">
+        ${options.upcoming ? "" : `<div class="maintenance-photo-grid">
           <div class="maintenance-photo-block">
             
             <div class="maintenance-photo-list" id="maintenance-before-${item.itemId}">
@@ -2198,7 +2333,7 @@ function renderMaintenanceAssignments(items, options = {}) {
         </div>
         <div class="maintenance-actions">
           <button class="maintenance-status-btn" id="maintenance-status-btn-${item.itemId}" onclick="toggleMaintenanceItemStatus('${item.itemId}', '${currentStatus}')">${actionLabel}</button>
-        </div>
+        </div>`}
       </article>
     `;
   }).join("");
@@ -2264,6 +2399,7 @@ async function toggleMaintenanceItemStatus(itemId, currentStatus) {
     showToast(`Maintenance item updated to ${nextStatus}.`);
     updateMaintenanceItemStatusLocally(itemId, nextStatus);
     removedFromView = !isOpenMaintenanceStatus(nextStatus);
+    if (removedFromView) await fetchAssignedProjects(vendorId);
   } catch (error) {
     console.error("Error updating maintenance item status:", error);
     showToast("Failed to update maintenance item status.");
@@ -2359,7 +2495,17 @@ async function fetchAssignedProjects(vendorId) {
         await displayAssignedProjects(inProgress, "in-progress-container");
         await displayAssignedProjects(completed, "completed-container");
         await displayAssignedProjects(rework, "rework-container");
-        await fetchMaintenanceAssignments(vendorId, allProjectGroups);
+        try {
+          await fetchMaintenanceAssignments(vendorId, allProjectGroups);
+        } catch (error) {
+          console.error("Failed to load maintenance visits:", error);
+          for (const id of ["maintenance-container", "upcoming-container"]) {
+            document.getElementById(id).textContent = "Unable to load maintenance visits. Refresh to try again.";
+          }
+          document.getElementById("due-count").textContent = "—";
+          document.getElementById("upcoming-count").textContent = "—";
+          document.getElementById("tab-maintenance").textContent = "Maintenance";
+        }
 
         
 
@@ -2368,7 +2514,6 @@ async function fetchAssignedProjects(vendorId) {
         const countInProgress = document.querySelectorAll("#in-progress-container .project-card").length;
         const countCompleted = document.querySelectorAll("#completed-container .project-card").length;
         const countRework = document.querySelectorAll("#rework-container .project-card").length;
-        const countMaintenance = document.querySelectorAll("#maintenance-container .maintenance-card").length;
     
                 // Update regular tabs with styled count
         const countStyle = 'style="color:#fff;background:#007bff;border-radius:10px;padding:2px 8px;font-size:13px;margin-left:6px;"';
@@ -2376,7 +2521,6 @@ async function fetchAssignedProjects(vendorId) {
         // --- Update tab counts ---
         document.getElementById("tab-new-jobs").innerHTML = `New Jobs <span style="color:#fff;background:#007bff;border-radius:10px;padding:2px 8px;font-size:13px;margin-left:6px;">${countNew}</span>`;
         document.getElementById("tab-in-progress").innerHTML = `In Progress <span style="color:#fff;background:#007bff;border-radius:10px;padding:2px 8px;font-size:13px;margin-left:6px;">${countInProgress}</span>`;
-        document.getElementById("tab-maintenance").innerHTML = `Maintenance <span style="color:#fff;background:#d7a203;border-radius:10px;padding:2px 8px;font-size:13px;margin-left:6px;">${countMaintenance}</span>`;
        
         document.getElementById("tab-completed").innerHTML = `Completed <span style="color:#fff;background:#007bff;border-radius:10px;padding:2px 8px;font-size:13px;margin-left:6px;">${countCompleted}</span>`;
 
@@ -2462,7 +2606,7 @@ async function displayAssignedProjects(projects, containerId) {
         <p><strong>Type:</strong> ${projectId.type || "N/A"}</p>
         <p><strong>Address:</strong> ${renderProjectAddressLink(formatProjectAddress(projectId.address || {}))}</p>
         <p><strong>Lockbox Code:</strong> ${projectCode}</p>
-        <button onclick="viewProject('${projectId._id}', '${project.status}')">Line items</button>
+        <button onclick="viewProject('${projectId._id}', ${shouldRequireAssignedEstimate})">Line items</button>
         ${startJobBtn}
       </div>
     `;
@@ -2485,9 +2629,9 @@ function goToInvoicePage() {
 
 
 // ✅ Updated View Project function with condition
-function viewProject(projectId, status) {
+function viewProject(projectId, jobsOnly) {
 
-    window.location.href = `/projectview.html?projectId=${projectId}`;
+    window.location.href = `/projectview.html?projectId=${projectId}${jobsOnly ? "&jobsOnly=1" : ""}`;
 }
 
 async function checkAndUpdateProjectStatus(vendorId, projectId, currentStatus) {
@@ -2509,7 +2653,7 @@ async function checkAndUpdateProjectStatus(vendorId, projectId, currentStatus) {
     }
 
     const data = await response.json();
-    const assignedItems = data.items || [];
+    const assignedItems = (data.items || []).filter(item => !item.maintenanceScheduleId);
 
     if (assignedItems.length === 0) {
       console.warn(`⚠️ No items found for project ${projectId}`);
@@ -2710,7 +2854,7 @@ async function startJob(projectId) {
     const response = await fetch(`/api/vendors/${vendorId}/assigned-items/${projectId}`);
     if (!response.ok) throw new Error("Failed to fetch assigned items.");
     const data = await response.json();
-    const assignedItems = data.items || [];
+    const assignedItems = (data.items || []).filter(item => !item.maintenanceScheduleId);
     if (assignedItems.length === 0) {
       showToast("No line items found for this project.", "error");
       hideLoader();

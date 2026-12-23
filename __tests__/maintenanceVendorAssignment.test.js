@@ -124,7 +124,7 @@ test('vendor persistence errors are propagated by project assignment', async () 
   await expect(context.ensureVendorProjectAssignment(vendor._id, project._id)).rejects.toBe(error);
 });
 
-test('vendor cards show the schedule Next Date even without a linked item or for an earlier rework occurrence', async () => {
+test('maintenance separates actionable orders from dated, read-only visits, including schedules without work orders', async () => {
   const { project, vendor } = setup();
   const items = [
     { id: 'current', maintenanceScheduleId: 'schedule' },
@@ -133,39 +133,100 @@ test('vendor cards show the schedule Next Date even without a linked item or for
     { id: 'request', maintenanceRequestId: 'request-id' },
     { id: 'ordinary' }
   ];
-  const estimates = [{ _id: 'estimate', lineItems: [{ items: items.map(({ id, ...fields }) => ({ _id: id, ...fields })) }] }];
+  const estimateId = new mongoose.Types.ObjectId();
+  const estimates = [{ _id: estimateId.toString(), lineItems: [{ items: items.map(({ id, ...fields }) => ({ _id: id, ...fields })) }] }];
   for (const { id, status } of items) {
-    vendor.assignedItems.push({ itemId: id, projectId: project._id, name: id, status: status || 'new' });
+    vendor.assignedItems.push({ itemId: id, projectId: project._id, estimateId, name: id, status: status || 'new' });
   }
   const app = { get: jest.fn() };
   require('../server/flows/vendors')({
     app, Vendor: { findById: async () => vendor }, Estimate: { find: async () => estimates },
+    MaintenanceRequest: { find: () => ({ select: () => ({ lean: async () => [] }) }) },
     MaintenanceSchedule: { find: () => ({ select: () => ({ lean: async () => [{
       _id: 'schedule', linkedEstimateItemId: null, nextScheduledDate: '2026-12-25T00:00:00Z',
-      history: [{ estimateItemId: 'rework', scheduledFor: '2026-11-25T00:00:00Z' }]
+      history: [{ estimateItemId: 'rework', scheduledFor: '2026-12-20', cost: 0 }]
     }] }) }) }
   }).get_api_vendors_vendorId_assigned_items_projectId();
   const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
   await app.get.mock.calls[0][1]({ params: { vendorId: String(vendor._id), projectId: String(project._id) }, query: {} }, res);
   expect(res.status).toHaveBeenCalledWith(200);
-  const assigned = res.json.mock.calls[0][0];
+  const assigned = JSON.parse(JSON.stringify(res.json.mock.calls[0][0]));
   const page = fs.readFileSync(path.join(__dirname, '../dist/Subcontractor Page.html'), 'utf8');
-  const container = { classList: { remove: jest.fn() } };
+  const schedules = [
+    { _id: 'later', nextScheduledDate: '2027-01-10', title: 'Later' },
+    { _id: 'schedule', frequency: 'custom', intervalDays: 15, nextScheduledDate: '2026-12-26T18:00:00Z',
+      cost: 60, title: 'Inspection' },
+    { _id: 'same-day', nextScheduledDate: '2026-12-26', title: 'Other inspection' }
+  ];
+  const elements = {};
+  const element = id => elements[id] ||= { classList: { remove: jest.fn() }, setAttribute: jest.fn() };
+  const clock = class extends Date {
+    constructor(...args) { super(...(args.length ? args : ['2026-12-23T04:00:00Z'])); }
+  };
   const context = vm.createContext({
-    document: { getElementById: () => container, addEventListener: jest.fn(), querySelector: () => null, querySelectorAll: () => [] },
-    DescriptionEditor: {}, fetch: async url => ({ ok: true, json: async () => url.startsWith('/api/vendors/') ? assigned : { estimates } })
+    Date: clock, document: { getElementById: element, addEventListener: jest.fn(), querySelector: () => null, querySelectorAll: () => [] },
+    DescriptionEditor: {}, fetch: async url => ({ ok: true, json: async () => url.endsWith('/maintenance-schedules') ? { schedules }
+      : url.startsWith('/api/vendors/') ? assigned : { estimates } })
   });
   vm.runInContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], context);
   await context.fetchMaintenanceAssignments(String(vendor._id), [{ projectId: project }]);
-  const cards = container.innerHTML.match(/<article[\s\S]*?<\/article>/g);
-  expect(cards).toHaveLength(3);
-  for (const id of ['current', 'rework']) {
-    const card = cards.find(card => card.includes(`id="maintenance-card-${id}"`));
-    expect(card).toContain('12/25/2026');
-    expect(card).not.toContain(project.name);
-    expect(card).toMatch(/<div class="maintenance-card-heading">\s*<h3>[^<]+<\/h3>\s*<span class="maintenance-status-badge status-/);
-  }
-  expect(cards.some(card => card.includes('id="maintenance-card-request"'))).toBe(true);
+  const due = element('maintenance-container').innerHTML;
+  const upcoming = element('upcoming-container').innerHTML;
+  expect(due).toContain('id="maintenance-card-request"');
+  expect(due).toContain('Overdue by 2 days');
+  expect(due).toMatch(/\$0 <small>per visit<\/small><\/span>\s*<span class="maintenance-status-badge status-rework/);
+  expect(due).not.toMatch(/maintenance-card-(ordinary|closed|current)/);
+  expect(due).toContain('toggleMaintenanceItemStatus');
+  expect(upcoming).toContain('Sat, Dec 26 · in 4 days');
+  expect(upcoming).toContain('Every 15 days · Next after this: Sun, Jan 10');
+  expect(upcoming).toMatch(/\$60 <small>per visit<\/small><\/span>\s*<span class="maintenance-status-badge status-scheduled/);
+  expect(upcoming.match(/class="maintenance-date-group"/g)).toHaveLength(2);
+  expect(upcoming.indexOf('Sat, Dec 26')).toBeLessThan(upcoming.indexOf('scheduled-later'));
+  expect(upcoming).not.toMatch(/<button|type="file"/);
+  expect(element('due-count').textContent).toBe(2);
+  expect(element('upcoming-count').textContent).toBe(3);
+  context.selectMaintenanceView(true);
+  expect(element('maintenance-container').hidden).toBe(true);
+  expect(element('upcoming-container').hidden).toBe(false);
+  expect(element('upcoming-view').setAttribute).toHaveBeenCalledWith('aria-pressed', 'true');
+  expect(context.chicagoDay('2027-03-15T05:01:00Z') - context.chicagoDay('2027-03-14T06:01:00Z')).toBe(1);
+  expect(context.visitDetails({ scheduledFor: '2026-12-22' }, context.chicagoDay(new clock()))).toContain('Due today');
+
+  const bundle = await context.fetchProjectAssignmentBundle(String(vendor._id), String(project._id));
+  const groups = [{ projectId: project }];
+  const current = assigned.items.find(item => item.itemId === 'current');
+  current.status = 'in-progress';
+  schedules[1].nextScheduledDate = '2026-12-22';
+  await context.fetchMaintenanceAssignments(String(vendor._id), groups);
+  expect(element('maintenance-container').innerHTML).toContain('maintenance-card-current');
+  expect(element('upcoming-count').textContent).toBe(2);
+  const fetchData = context.fetch;
+  context.fetch = async (url, options) => {
+    if (options?.method === 'PUT') {
+      expect(JSON.parse(options.body)).toEqual({ itemId: 'current', status: 'completed' });
+      schedules[1].nextScheduledDate = '2027-01-06';
+      return { ok: true };
+    }
+    return fetchData(url, options);
+  };
+  context.localStorage = { getItem: () => String(vendor._id) };
+  context.showToast = jest.fn();
+  context.setMaintenanceItemBusy = jest.fn();
+  context.fetchAssignedProjects = id => context.fetchMaintenanceAssignments(id, groups);
+  await context.toggleMaintenanceItemStatus('current', 'in-progress');
+  expect(element('maintenance-container').innerHTML).not.toContain('maintenance-card-current');
+  expect(element('upcoming-container').innerHTML).toContain('Wed, Jan 6 · in 15 days');
+  expect(element('due-count').textContent).toBe(2);
+  expect(element('upcoming-count').textContent).toBe(3);
+
+  const forceBundle = () => context.fetchProjectAssignmentBundle(String(vendor._id), String(project._id), { force: true });
+  expect(bundle.hasAssignedEstimate).toBe(true);
+  assigned.items = bundle.assignedItems.filter(item => item.maintenanceScheduleId);
+  expect((await forceBundle()).hasAssignedEstimate).toBe(false);
+
+  await context.fetchMaintenanceAssignments(String(vendor._id), []);
+  expect(element('due-count').textContent).toBe(0);
+  expect(element('upcoming-count').textContent).toBe(3);
 });
 
 test.each([

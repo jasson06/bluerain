@@ -396,6 +396,11 @@
   },
   {
     "method": "get",
+    "url": "/api/vendors/:vendorId/maintenance-schedules",
+    "handlers": 1
+  },
+  {
+    "method": "get",
     "url": "/api/vendors/:vendorId/assigned-items/:projectId",
     "handlers": 1
   },

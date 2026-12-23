@@ -2,6 +2,8 @@
 // Route registration is invoked by server.js in its original order.
 const withMaintenanceInvoices = require('../maintenance-invoices');
 const { notifyManagers } = require('../manager-notifications');
+const { formatInTimeZone, fromZonedTime } = require('date-fns-tz');
+const scheduleTimeZone = 'America/Chicago';
 module.exports = function createFlow(serverContext) {
 
 // Helper for overdue email
@@ -137,26 +139,27 @@ async function getRecurringMaintenanceUnitLabel(schedule) {
 }
 
 function getNextScheduledDateForCompletion(schedule, completedAt = new Date()) {
-  const now = completedAt instanceof Date ? completedAt : new Date(completedAt);
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const currentNextDate = schedule?.nextScheduledDate ? new Date(schedule.nextScheduledDate) : today;
-  let baseDate = currentNextDate < today ? today : currentNextDate;
-  let nextDate = new Date(baseDate);
+  // Use UTC fields as a civil calendar: the host time zone must not affect rollover.
+  const today = formatInTimeZone(completedAt, scheduleTimeZone, 'yyyy-MM-dd') + 'T00:00:00.000';
+  const due = schedule?.nextScheduledDate
+    ? formatInTimeZone(schedule.nextScheduledDate, scheduleTimeZone, "yyyy-MM-dd'T'HH:mm:ss.SSS")
+    : today;
+  const nextDate = new Date((due < today ? today : due) + 'Z');
   switch (schedule?.frequency) {
-    case 'daily': nextDate.setDate(nextDate.getDate() + 1); break;
-    case 'weekly': nextDate.setDate(nextDate.getDate() + 7); break;
-    case 'monthly': nextDate.setMonth(nextDate.getMonth() + 1); break;
-    case 'yearly': nextDate.setFullYear(nextDate.getFullYear() + 1); break;
+    case 'daily': nextDate.setUTCDate(nextDate.getUTCDate() + 1); break;
+    case 'weekly': nextDate.setUTCDate(nextDate.getUTCDate() + 7); break;
+    case 'yearly': nextDate.setUTCFullYear(nextDate.getUTCFullYear() + 1); break;
     case 'custom':
       if (schedule?.intervalDays && schedule.intervalDays > 0) {
-        nextDate.setDate(nextDate.getDate() + schedule.intervalDays);
+        nextDate.setUTCDate(nextDate.getUTCDate() + schedule.intervalDays);
       }
       break;
+    case 'monthly':
     default:
-      nextDate.setMonth(nextDate.getMonth() + 1);
+      nextDate.setUTCMonth(nextDate.getUTCMonth() + 1);
       break;
   }
-  return nextDate;
+  return fromZonedTime(nextDate.toISOString().slice(0, -1), scheduleTimeZone);
 }
 
 // --- auto schedule logic ---

@@ -1262,7 +1262,10 @@ async function fetchProjectDetails(projectId) {
 }
 
 
-// Update the fetchProjectEstimates function
+function isVisibleJobItem(item) {
+  return !item.maintenanceScheduleId || new URLSearchParams(window.location.search).get("jobsOnly") !== "1";
+}
+
 async function fetchProjectEstimates(projectId) {
   const vendorId = localStorage.getItem("vendorId");
   const tabsContainer = document.getElementById("estimateTabsContainer");
@@ -1280,7 +1283,7 @@ async function fetchProjectEstimates(projectId) {
     const { items } = await res.json();
 
     const assignedMap = new Map();
-    items.forEach(item => {
+    items.filter(isVisibleJobItem).forEach(item => {
       if (item.estimateId) {
         if (!assignedMap.has(item.estimateId)) assignedMap.set(item.estimateId, []);
         assignedMap.get(item.estimateId).push(item);
@@ -1401,7 +1404,7 @@ async function handleEstimateSelection(estimateId) {
     const allItems = data.items || [];
 
     const assignedItems = allItems.filter(
-      item => item.estimateId?.toString() === estimateId
+      item => isVisibleJobItem(item) && item.estimateId?.toString() === estimateId
     );
 
     if (assignedItems.length === 0) {
@@ -1445,7 +1448,7 @@ async function fetchAssignedItems(vendorId, projectId) {
             }
         });
 
-        displayAssignedItems(data.items);
+        displayAssignedItems(data.items.filter(isVisibleJobItem));
 
 
     } catch (error) {
