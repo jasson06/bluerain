@@ -210,14 +210,21 @@ function getUnitsForPropertyId(propertyId) {
     });
 }
 
-async function prepareSchedulePropertySelection() {
+async function prepareSchedulePropertySelection(selectedPropertyId = '', selectedUnitId = '', selectedPropertyName = '') {
     const propertySelect = document.getElementById('scheduleProperty');
     if (!propertySelect) return;
-    const currentId = String(state.currentProperty?._id || '');
-    propertySelect.innerHTML = `<option value="">Select a property</option>` + (state.properties || []).map(property =>
+    const currentId = String(selectedPropertyId || state.currentProperty?._id || '');
+    const properties = state.properties || [];
+    const selectedPropertyIsMissing = currentId
+        && !properties.some(property => String(property._id) === currentId);
+    const propertyOptions = properties.map(property =>
         `<option value="${property._id}" ${String(property._id) === currentId ? 'selected' : ''}>${escapeHtml(property.name || 'Property')}</option>`
-    ).join('');
-    const loadUnits = async () => {
+    );
+    if (selectedPropertyIsMissing) {
+        propertyOptions.push(`<option value="${escapeHtml(currentId)}" selected>${escapeHtml(selectedPropertyName || 'Selected property')}</option>`);
+    }
+    propertySelect.innerHTML = `<option value="">Select a property</option>` + propertyOptions.join('');
+    const loadUnits = async (unitId = '') => {
         const propertyId = propertySelect.value;
         if (!propertyId) {
             document.getElementById('scheduleUnit').innerHTML = '<option value="">None</option>';
@@ -232,11 +239,11 @@ async function prepareSchedulePropertySelection() {
         }
         const select = document.getElementById('scheduleUnit');
         select.innerHTML = `<option value="">None</option>` + units.map(unit =>
-            `<option value="${unit._id}">Unit ${escapeHtml(unit.number || '—')}</option>`
+            `<option value="${unit._id}" ${String(unit._id) === String(unitId) ? 'selected' : ''}>Unit ${escapeHtml(unit.number || '—')}</option>`
         ).join('');
     };
     propertySelect.onchange = () => loadUnits().catch(error => showNotification(error.message, 'error'));
-    if (propertySelect.value) await loadUnits();
+    if (propertySelect.value) await loadUnits(selectedUnitId);
 }
 
 // Populate units in the schedule modal
@@ -327,8 +334,15 @@ async function editMaintenanceSchedule(scheduleId, options = {}) {
       return;
     }
 
+    const selectedUnitId = schedule.unitId?._id || schedule.unitId || '';
     await populateScheduleVendorSelect(getMaintenanceVendorId(schedule));
-        await populateScheduleUnitSelect(projectId, schedule.unitId?._id || schedule.unitId || '');
+    await prepareSchedulePropertySelection(
+        projectId,
+        selectedUnitId,
+        schedule.projectId?.name || schedule.property?.name || ''
+    );
+    const propertySelect = document.getElementById('scheduleProperty');
+    if (propertySelect) propertySelect.disabled = true;
 
     // Populate modal fields
     document.getElementById('scheduleTitle').value = schedule.title || '';

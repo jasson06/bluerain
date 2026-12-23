@@ -846,6 +846,7 @@ document.getElementById('addScheduleBtn').addEventListener('click', async () => 
   form.dataset.editMode = 'false';
   form.dataset.scheduleId = '';
   form.querySelector('button[type="submit"]').textContent = 'Create Schedule';
+  document.getElementById('scheduleProperty').disabled = false;
   document.getElementById('customIntervalGroup').style.display = 'none';
   await populateScheduleVendorSelect();
   await prepareSchedulePropertySelection();
@@ -862,6 +863,7 @@ document.getElementById('addScheduleBtn').addEventListener('click', async () => 
   form.dataset.editMode = 'false';
   form.dataset.scheduleId = '';
   form.querySelector('button[type="submit"]').textContent = 'Create Schedule';
+  document.getElementById('scheduleProperty').disabled = false;
   document.getElementById('customIntervalGroup').style.display = 'none';
   await populateScheduleVendorSelect();
   await prepareSchedulePropertySelection();
