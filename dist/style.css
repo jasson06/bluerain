@@ -2766,7 +2766,7 @@ input, textarea {
 .vendor-dropdown-menu button {
   background: transparent;
   border: none;
-  padding: 10px 14px;
+  padding: 0px 0px;
   font-size: 0.9rem;
   cursor: pointer;
   text-align: left;
@@ -4169,7 +4169,7 @@ body.mobile-toolbar-scrolled .bottom-toolbar:focus-within {
     right: -10px;
   }
   button {
-    margin: 0.95rem;
+    margin: 0.30rem;
 }
 }
 
