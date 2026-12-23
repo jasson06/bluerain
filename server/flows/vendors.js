@@ -971,15 +971,30 @@ serverContext.app.get('/api/vendors/:vendorId/assigned-items/:projectId', async 
 
     // Build a map of itemId -> laborCost from all estimates
     const laborCostMap = {};
+    const assignedIds = new Set(assignedItems.map(item => String(item.itemId)));
+    const scheduleByItem = new Map();
     estimates.forEach(est => {
       est.lineItems.forEach(cat => {
         cat.items.forEach(item => {
+          if (item.maintenanceScheduleId && assignedIds.has(String(item._id))) {
+            scheduleByItem.set(String(item._id), String(item.maintenanceScheduleId));
+          }
           if (item._id && typeof item.laborCost !== "undefined") {
             laborCostMap[item._id.toString()] = item.laborCost;
           }
         });
       });
     });
+
+    const nextDateBySchedule = new Map();
+    if (scheduleByItem.size) {
+      const schedules = await serverContext.MaintenanceSchedule.find({
+        projectId, _id: { $in: [...new Set(scheduleByItem.values())] }
+      }).select('nextScheduledDate').lean();
+      for (const schedule of schedules) {
+        nextDateBySchedule.set(String(schedule._id), schedule.nextScheduledDate);
+      }
+    }
 
     // Ensure Photos Exist and Sync laborCost from Estimate
     assignedItems = assignedItems.map(item => {
@@ -994,6 +1009,10 @@ serverContext.app.get('/api/vendors/:vendorId/assigned-items/:projectId', async 
         item.laborCost = laborCost;
       }
       
+      const maintenanceScheduleId = scheduleByItem.get(String(item.itemId));
+      if (maintenanceScheduleId) {
+        return { ...item.toObject(), maintenanceScheduleId, nextScheduledDate: nextDateBySchedule.get(maintenanceScheduleId) || null };
+      }
       return item;
     });
 

@@ -602,17 +602,19 @@ button:hover,
   overflow: hidden;
 }
 
-.maintenance-card h3 {
-  display: flex;
-  flex-wrap: wrap;
+.maintenance-card-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
-  align-items: center;
+  align-items: start;
 }
 
-.maintenance-project-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.maintenance-card-heading h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.maintenance-status-badge {
   padding: 5px 10px;
   border-radius: 999px;
   background: #e0ecff;
@@ -620,6 +622,9 @@ button:hover,
   font-size: 12px;
   font-weight: 600;
 }
+
+.maintenance-status-badge.status-in-progress { background: #fef3c7; color: #78350f; }
+.maintenance-status-badge.status-rework { background: #fee2e2; color: #991b1b; }
 
 .maintenance-meta {
   display: grid;
@@ -633,10 +638,6 @@ button:hover,
   background: #f8fafc;
   border-radius: 8px;
   padding: 10px 12px;
-}
-
-.maintenance-card > p {
-  margin: 10px 0 0;
 }
 
 .maintenance-description {
@@ -1040,8 +1041,7 @@ button:hover,
     border-radius: 18px;
   }
 
-  .maintenance-card h3,
-  .maintenance-card > p,
+  .maintenance-card-heading,
   .maintenance-meta,
   .maintenance-description,
   .maintenance-actions {
@@ -1049,13 +1049,12 @@ button:hover,
     margin-right: 12px;
   }
 
-  .maintenance-card h3 {
+  .maintenance-card-heading {
     margin-top: 12px;
     gap: 8px;
-    align-items: flex-start;
   }
 
-  .maintenance-project-tag {
+  .maintenance-status-badge {
     padding: 4px 8px;
     font-size: 11px;
   }
@@ -1604,9 +1603,18 @@ function getStatusClass(status) {
     }
 
 function formatProjectAddress(address = {}) {
-  return [address.addressLine1, address.city, address.state]
+  return [address.addressLine1, address.addressLine2, address.city, address.state, address.zip]
+    .map(part => String(part ?? "").trim())
     .filter(Boolean)
-    .join(", ") || "N/A";
+    .join(", ");
+}
+
+function renderProjectAddressLink(address) {
+  if (!address) return "N/A";
+  const base = /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent)
+    ? "https://maps.apple.com/?q="
+    : "https://www.google.com/maps/search/?api=1&query=";
+  return `<a href="${escapeHtml(base + encodeURIComponent(address))}" target="_blank" rel="noopener noreferrer">${escapeHtml(address)}</a>`;
 }
 
 function escapeHtml(value) {
@@ -1626,9 +1634,16 @@ function formatMaintenanceDescription(desc) {
   return `<div class="maintenance-description-body">${rendered || "<p>No description provided.</p>"}</div>`;
 }
 
-function hasMaintenanceRequestId(item) {
-  const maintenanceId = item?.maintenanceRequestId;
-  return maintenanceId !== null && maintenanceId !== undefined && String(maintenanceId).trim() !== "";
+function isMaintenanceAssignment(item) {
+  return [item?.maintenanceRequestId, item?.maintenanceScheduleId]
+    .some(id => normalizeObjectId(id).trim() !== "");
+}
+
+function formatScheduledDate(value) {
+  const date = value ? new Date(value) : null;
+  return date && Number.isFinite(date.getTime())
+    ? date.toLocaleDateString("en-US", { timeZone: "UTC" })
+    : "N/A";
 }
 
 function isOpenMaintenanceStatus(status) {
@@ -1649,9 +1664,10 @@ function buildMaintenanceLookupFromEstimates(estimates = []) {
   estimates.forEach(estimate => {
     (estimate.lineItems || []).forEach(category => {
       (category.items || []).forEach(item => {
-        if (!hasMaintenanceRequestId(item)) return;
+        if (!isMaintenanceAssignment(item)) return;
         lookup.set(normalizeObjectId(item._id), {
           maintenanceRequestId: normalizeObjectId(item.maintenanceRequestId),
+          maintenanceScheduleId: normalizeObjectId(item.maintenanceScheduleId),
           estimateId: normalizeObjectId(estimate._id),
           itemStatus: item.status || "new",
           itemPhotos: item.photos || { before: [], after: [] }
@@ -1951,7 +1967,7 @@ function removeMaintenanceItem(itemId) {
 function updateMaintenanceCardStatus(itemId, status) {
   const statusElement = document.getElementById(`maintenance-status-${itemId}`);
   if (statusElement) {
-    statusElement.className = getStatusClass(status);
+    statusElement.className = `maintenance-status-badge ${getStatusClass(status)}`;
     statusElement.textContent = status;
   }
 
@@ -2095,13 +2111,14 @@ async function fetchMaintenanceAssignments(vendorId, projectGroups) {
         .map(item => {
           const itemId = normalizeObjectId(item.itemId);
           const matchedMaintenanceItem = bundle.maintenanceLookup.get(itemId);
-          if (!matchedMaintenanceItem && !hasMaintenanceRequestId(item)) return null;
+          if (!matchedMaintenanceItem && !isMaintenanceAssignment(item)) return null;
 
           return {
             ...item,
             itemId,
             estimateId: normalizeObjectId(item.estimateId) || matchedMaintenanceItem?.estimateId || "",
             maintenanceRequestId: normalizeObjectId(item.maintenanceRequestId) || matchedMaintenanceItem?.maintenanceRequestId || "",
+            maintenanceScheduleId: normalizeObjectId(item.maintenanceScheduleId) || matchedMaintenanceItem?.maintenanceScheduleId || "",
             status: item.status || matchedMaintenanceItem?.itemStatus || "new",
             photos: item.photos || matchedMaintenanceItem?.itemPhotos || { before: [], after: [] },
             projectName: entry.projectId.name || "Unnamed Project",
@@ -2109,7 +2126,6 @@ async function fetchMaintenanceAssignments(vendorId, projectGroups) {
           };
         })
         .filter(Boolean)
-        .filter(item => hasMaintenanceRequestId(item))
         .filter(item => isOpenMaintenanceStatus(item.status));
     } catch (error) {
       console.error("Error fetching maintenance assignments:", error);
@@ -2146,13 +2162,13 @@ function renderMaintenanceAssignments(items, options = {}) {
 
     return `
       <article class="item-card maintenance-card" id="maintenance-card-${item.itemId}">
-        <h3>
-          <span>${item.name || "Unnamed Maintenance Item"}</span>
-          <span class="maintenance-project-tag"><i class="fas fa-tools"></i>${item.projectName || "Unknown Project"}</span>
-        </h3>
-        <p><strong>Status:</strong> <span class="${statusClass}" id="maintenance-status-${item.itemId}">${currentStatus}</span></p>
+        <div class="maintenance-card-heading">
+          <h3>${escapeHtml(item.name || "Unnamed Maintenance Item")}</h3>
+          <span class="maintenance-status-badge ${statusClass}" id="maintenance-status-${item.itemId}">${escapeHtml(currentStatus)}</span>
+        </div>
         <div class="maintenance-meta">
-          <p><strong>Project Address:</strong> ${item.projectAddress || "N/A"}</p>
+          ${item.maintenanceScheduleId ? `<p><strong>Recurring maintenance &middot; Scheduled Date:</strong> ${formatScheduledDate(item.nextScheduledDate)}</p>` : ""}
+          <p><strong>Project Address:</strong> ${renderProjectAddressLink(item.projectAddress)}</p>
         </div>
         <div class="maintenance-description">
           <strong>Description</strong>
@@ -2444,7 +2460,7 @@ async function displayAssignedProjects(projects, containerId) {
         <h3>${projectId.name || "Unnamed Project"}</h3>
         <p><strong>Status:</strong> <span class="${getStatusClass(project.status)}">${project.status}</span></p>
         <p><strong>Type:</strong> ${projectId.type || "N/A"}</p>
-        <p><strong>Address:</strong> ${projectId.address?.addressLine1 || ""}, ${projectId.address?.city || ""}, ${projectId.address?.state || ""}</p>
+        <p><strong>Address:</strong> ${renderProjectAddressLink(formatProjectAddress(projectId.address || {}))}</p>
         <p><strong>Lockbox Code:</strong> ${projectCode}</p>
         <button onclick="viewProject('${projectId._id}', '${project.status}')">Line items</button>
         ${startJobBtn}
